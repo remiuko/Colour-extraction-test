@@ -51,6 +51,43 @@ export function normalise(weights){
   return Object.fromEntries(keys.map((k,i)=>[k,total?100*values[i]/total:defaults[k]]));
 }
 
+// Average colour and chroma independently so opposing hues do not
+// masquerade as a grey background. Ignore transparent and cropped pixels.
+function level(map,data,w,h,size,radius){
+  const width=Math.ceil(w/size),height=Math.ceil(h/size);
+  const grid=new Float32Array(width*height*5);
+  map.forEach((b,i)=>{
+    const j=5*(Math.floor(i%w/size)+width*Math.floor(i/w/size)),a=data[i*4+3]/255;
+    grid[j]+=a*b.v[0];grid[j+1]+=a*b.v[1];grid[j+2]+=a*b.v[2];
+    grid[j+3]+=a*b.chroma;grid[j+4]+=a;
+  });
+  for(let j=0;j<grid.length;j+=5){
+    if(grid[j+4])for(let k=0;k<4;k++)grid[j+k]/=grid[j+4];
+  }
+  return {grid,width,height,size,d:Math.max(1,Math.round(radius/size))};
+}
+
+// Iterative four-connected flood fill. Reuse the queue across components.
+function components(map,w,data){
+  const seen=new Uint8Array(map.length),queue=new Int32Array(map.length);
+  map.forEach((b,i)=>{
+    if(seen[i])return;
+    let tail=1,mass=0;
+    queue[0]=i;seen[i]=1;
+    for(let head=0;head<tail;head++){
+      const p=queue[head];
+      mass+=data[p*4+3]/255;
+      for(let k=0;k<4;k++){
+        if((k===0&&p%w===0)||(k===1&&p%w===w-1))continue;
+        const j=p+(k===0?-1:k===1?1:k===2?-w:w);
+        if(map[j]!==b||seen[j])continue;
+        seen[j]=1;queue[tail++]=j;
+      }
+    }
+    b.largest=Math.max(b.largest||0,mass);
+  });
+}
+
 export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults}={}){
   const margins=pageBounds(data,w,h);
   const rect=ignoreMargins&&margins?margins:{left:0,top:0,width:w,height:h};
@@ -98,7 +135,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     b.chroma=Math.hypot(b.v[1],b.v[2]);
     b.hue=Math.atan2(b.v[2],b.v[1]);
     b.tiles=new Uint16Array(rows*cols);
-    b.lift=0;b.radiance=0;
+    b.scales=[0,0,0];b.lift=0;b.radiance=0;
   }
   map.forEach((b,i)=>{
     const row=Math.floor((Math.floor(i/w)-rect.top)*rows/rect.height);
@@ -135,39 +172,60 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
   // Look both near the pixel and across the image. Coherent regions beat isolated noise.
   const span=Math.max(2,Math.round(Math.min(rect.width,rect.height)*.1));
   const heat=new Float32Array(map.length);
+  components(map,w,data);
+  const levels=[level(map,data,w,h,2,span*.34),level(map,data,w,h,4,span)];
+  const dx=[-1,1,0,0],dy=[0,0,-1,1];
   map.forEach((b,i)=>{
     const x=i%w,y=Math.floor(i/w),alpha=data[4*i+3]/255;
-    let near=0,similar=0,contrast=0,n=0,lights=0,colourLift=0;
-    let surroundings=0;
-    for(const d of [1,span]){
-      for(const [u,v] of [[x-d,y],[x+d,y],[x,y-d],[x,y+d]]){
-        if(u<0||u>=w||v<0||v>=h)continue;
-        const other=map[v*w+u];
-        if(!other)continue;
-        const delta=distance(b.v,other.v);
-        if(d===1){near++;if(delta<.09)similar++}
-        else{
-          contrast+=delta;n++;surroundings+=other.v[0];
-          if(other.v[0]>.95)lights++;
-          colourLift+=Math.max(0,b.chroma-other.chroma);
+    let near=0,similar=0,local=0,colourLift=0,glow=0,core=0,darkest=1;
+    for(let s=0;s<3;s++){
+      const layer=s?levels[s-1]:null;
+      const width=s?layer.width:w,height=s?layer.height:h;
+      const u=s?Math.floor(x/layer.size):x,v=s?Math.floor(y/layer.size):y;
+      const d=s?layer.d:1;
+      let n=0,contrast=0,lift=0,light=0,bright=0;
+      for(let k=0;k<4;k++){
+        const xx=u+d*dx[k],yy=v+d*dy[k];
+        if(xx<0||xx>=width||yy<0||yy>=height)continue;
+        const j=yy*width+xx;
+        let L,C,delta;
+        if(!s){
+          const other=map[j];
+          if(!other)continue;
+          L=other.v[0];C=other.chroma;delta=distance(b.v,other.v);
+          near++;if(delta<.09)similar++;
+        }else{
+          const grid=layer.grid,p=j*5;
+          if(!grid[p+4])continue;
+          L=grid[p];C=grid[p+3];
+          delta=Math.sqrt((L-b.v[0])**2+(grid[p+1]-b.v[1])**2+(grid[p+2]-b.v[2])**2);
         }
+        n++;contrast+=delta;light+=L;darkest=Math.min(darkest,L);
+        lift+=Math.max(0,b.chroma-C);
+        bright+=Math.min(1,Math.max(0,(L-.86)/.10),Math.max(0,(L-b.v[0])/.08));
       }
+      if(!n)continue;
+      const response=contrast/n;
+      b.scales[s]+=response*alpha;
+      local=Math.max(local,response);
+      colourLift=Math.max(colourLift,lift/n);
+      // A halo needs both a bright neighbour and a darker surround.
+      // A uniform white field has no falloff at any scale.
+      const falloff=Math.min(1,Math.max(0,(b.v[0]-light/n)/.24));
+      core=Math.max(core,falloff);
+      glow=Math.max(glow,Math.min(1,bright*4/n));
     }
-    const support=near?similar/near:1, local=n?contrast/n:0;
-    b.lift+=alpha*(n?colourLift/n:0);
+    const support=near?similar/near:1;
+    glow*=(.55+.45*core)*Math.min(1,Math.max(0,(b.v[0]-darkest-.01)/.10));
+    b.lift+=alpha*colourLift;
     b.support+=support*alpha;
     b.local+=local*alpha;
-    // A coloured halo next to a luminous core can be much thinner than the sky.
-    const glow=n?lights/n:0;
-    // Combine a bright centre against dimmer surroundings with the
-    // response of nearby coloured pixels to that centre.
-    const lift=n?Math.max(0,b.v[0]-surroundings/n):0;
-    b.radiance+=alpha*Math.min(1,Math.max(0,(b.v[0]-.66)/.29))*Math.min(1,lift/.24);
+    b.radiance+=alpha*Math.min(1,Math.max(0,(b.v[0]-.66)/.29))*core;
     b.glow+=glow*alpha;
     const band=b.ribbon?b.ribbon*Math.max(0,1-Math.abs(y-b.bandY)*rows/rect.height):0;
     heat[i]=local+glow+band;
     const rgb=[data[4*i],data[4*i+1],data[4*i+2]];
-    const cost=distance(lab(rgb),b.v)+.08*(1-support)+.055*Math.hypot((x-b.x)/w,(y-b.y)/h)-.04*glow-.065*band;
+    const cost=distance(lab(rgb),b.v)+.08*(1-support)+.055*Math.hypot((x-b.x)/w,(y-b.y)/h)-.04*glow*(1-b.ribbon)-.065*band;
     if(cost<b.best){b.best=cost;b.rgb=rgb;b.index=i}
   });
   for(const b of groups){
@@ -177,8 +235,11 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     const chromatic=Math.hypot(b.v[1]-mean[1],b.v[2]-mean[2]);
     const contrast=Math.abs(b.v[0]-mean[0]);
 
-    let family=0;
+    let family=0,density=0;
     for(const other of groups){
+      // Soft OKLab neighbourhood counts similar shades across bin boundaries.
+      const delta=distance(b.v,other.v);
+      density+=other.n*Math.exp(-.5*(delta/.085)**2);
       const angle=Math.atan2(other.v[2],other.v[1])-b.hue;
       const strength=Math.min(1,Math.hypot(other.v[1],other.v[2])/.08);
       family+=other.n*strength*Math.max(0,(Math.cos(angle)-.6)/.4);
@@ -191,10 +252,14 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     const edge=Math.min(b.x-rect.left,rect.left+rect.width-b.x)/rect.width;
     const vertical=Math.min(b.y-rect.top,rect.top+rect.height-b.y)/rect.height;
     const interior=.75+.25*Math.min(1,Math.min(edge,vertical)*5);
-    const distinct=1-.67*Math.min(1,family/area);
-    const reliability=Math.sqrt(b.support/b.n)*evidence;
+    const rarity=Math.min(1,-Math.log2(Math.min(1,density/area))/6);
+    const cluster=Math.min(1,b.largest/b.n);
+    const distinct=(1-.55*Math.min(1,family/area))*(.65+.35*rarity);
+    b.metrics={cluster,rarity,scales:b.scales.map(value=>value/b.n),
+      halo:Math.min(1,b.glow/b.n)*Math.min(1,chroma/.09),core:b.radiance/b.n};
+    const reliability=Math.sqrt(b.support/b.n)*evidence*(.75+.25*Math.max(b.ribbon,Math.sqrt(cluster)));
     const salience=reliability*interior*(1-.55*b.n/area);
-    const halo=Math.min(1,4*b.glow/b.n)*Math.min(1,chroma/.09);
+    const halo=b.metrics.halo;
     b.signals={
       flash:salience*concentrated,
       coverage:Math.sqrt(b.n/area),
@@ -226,7 +291,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     if(alternative!==top)changes.push({key,hex:hex(alternative.rgb)});
   }
   const decision={weights:effective,changes,ranking:groups.slice(0,3).map(b=>({
-    hex:hex(b.rgb),score:b.score,points:b.points,signals:b.signals
+    hex:hex(b.rgb),score:b.score,points:b.points,signals:b.signals,metrics:b.metrics
   }))};
   // Look for a concentrated source of light in or near the dominant band.
   // Check a small neighbourhood so isolated white flecks cannot take this spot.

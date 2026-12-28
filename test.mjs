@@ -107,3 +107,22 @@ for(const image of [manual,battlefield,portrait,gradient]){
     assert.ok(Math.abs(100*counts.get(id)/(image.w*image.h)-share)<1e-6);
   }
 }
+
+// Same red area, arranged either as one patch or as 25 disconnected squares.
+function redMetrics(pixel){
+  const result=scene((x,y)=>pixel(x,y)?red:grey);
+  return result.decision.ranking.find(b=>b.hex==='#F82914');
+}
+const solid=redMetrics((x,y)=>x>=175&&x<225&&y>=125&&y<175);
+const dots=redMetrics((x,y)=>x>=100&&x<300&&y>=50&&y<250&&(x-100)%40<10&&(y-50)%40<10);
+assert.equal(solid.metrics.cluster,1);
+assert.equal(dots.metrics.cluster,.04);
+assert.ok(solid.metrics.scales[0]<solid.metrics.scales[1]);
+assert.ok(solid.metrics.scales[1]<solid.metrics.scales[2]);
+assert.ok(solid.metrics.rarity>redMetrics(x=>x<100).metrics.rarity);
+assert.ok(portrait.decision.ranking[0].metrics.halo>0);
+assert.equal(solid.metrics.halo,0);
+assert.ok(battlefield.decision.ranking.some(c=>c.metrics.core>0));
+assert.equal(evaluate(only('coverage')).decision.ranking[0].hex,'#BEBEBE');
+const onWhite=scene((x,y)=>x<50&&y<50?red:[255,255,255]);
+assert.equal(onWhite.decision.ranking.find(c=>c.hex==='#F82914').metrics.halo,0);

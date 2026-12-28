@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -61,6 +61,11 @@
         <div class="scoreRow" id="leaders"><strong>Automatic ranking</strong></div>
         <div id="factors"></div>
         <div class="scoreRow" id="totals"><strong>Total points</strong></div>
+        <details id="measurements">
+          <summary>Inspect colour measurements</summary>
+          <div id="metricRows"></div>
+          <small>Each column follows the ranking above. Patch size is the share of that shade in its largest connected area. Rarity, core and halo strength run from 0 to 100. Contrast shows average OKLab distance at three resolutions.</small>
+        </details>
       </div>
       <div id="sensitivity" role="status"></div>
       <small>Points measure visual emphasis, not confidence. The palette also keeps a nearby highlight and distinct supporting shades. Manual picks leave this ranking unchanged.</small>
@@ -85,5 +90,5 @@
   <strong></strong> <small>Ring marks the sample</small>
 </div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body></html>

@@ -40,3 +40,14 @@ Analysis shows the automatic top three and the point contribution of each signal
 Pass `weights: {flash:23, coverage:12, glow:16, band:23, contrast:11, colour:15}` to customise. Each value ranges from 0 to 100. Missing keys use defaults. The module normalises the total to 100 and falls back to defaults for all zeros. Equal scores favour greater coverage. The browser saves relative weights locally.
 
 The exported `decision` includes effective weights, automatic ranking with raw signals and points, and winner changes when each active factor is removed in turn. This sensitivity check compares all candidates. It measures dependence on individual factors, not prediction accuracy. Palette order after the winner favours highlights and diversity and can differ from the ranking.
+
+## Inspect colour measurements
+
+Under Analysis, expand **Inspect colour measurements** to compare the automatic candidates. The JSON export provides the underlying values in each ranking entry's `metrics` object.
+
+- `scales` contains average local OKLab distances at the sampled resolution, half resolution and quarter resolution. Each pixel's strongest contrast and chroma lift inform Contrast and Flash. All levels derive from the same 420-pixel maximum sample, so subpixel details can still disappear.
+- `cluster` measures the fraction of a shade in its largest four-connected region, weighted by opacity. Fragmented shades receive less emphasis, with an allowance for broad bands split by foreground objects. Coverage stays independent.
+- `core` measures lightness above the surrounding fields. `halo` measures coloured areas near brighter pixels with a drop in surrounding light. Both feed Glow.
+- `rarity` measures local colour scarcity in OKLab using a Gaussian kernel with bandwidth 0.085. Negative log base two of the nearby mass fraction is capped at six bits and scaled to 0–1. This adjusts Distinctness alongside hue frequency.
+
+These are relative signals, not probabilities. Previously saved slider values still apply.

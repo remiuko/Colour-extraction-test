@@ -136,3 +136,6 @@ section#analysis{border:0;padding-top:0}
 #peek strong{font:600 14px ui-monospace,monospace}
 #peek strong:before{content:"";display:inline-block;background:var(--sample);width:16px;height:16px;border-radius:4px;vertical-align:middle;margin-right:7px;box-shadow:inset 0 0 0 1px #0002}
 #peek small{color:var(--muted);margin-left:6px}
+#measurements summary{padding:12px 0 2px;color:var(--blue);cursor:pointer;font-weight:600}
+#metricRows strong{font-weight:500}
+#measurements small{margin-top:12px}

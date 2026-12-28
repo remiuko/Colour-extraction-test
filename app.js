@@ -1,4 +1,4 @@
-import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=5';
+import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=6';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -190,7 +190,7 @@ const factors={
   glow:['Glow','A bright core or its coloured halo'],
   band:['Band','A band of light between darker areas'],
   contrast:['Contrast','Contrast with nearby and overall tones'],
-  colour:['Distinctness','Colour intensity relative to other hues']
+  colour:['Distinctness','Vividness and perceptual rarity']
 };
 let weights={...defaults};
 try{
@@ -249,6 +249,22 @@ function showRanking(){
   $('scores').style.setProperty('--count',ranking.length);
   cells($('leaders'),item=>'<i style="background:'+item.hex+'"></i>'+item.hex);
   cells($('totals'),item=>item.score.toFixed(2));
+  const rows=$('metricRows');
+  rows.replaceChildren();
+  for(const [label,format] of [
+    ['Largest patch',m=>(100*m.cluster).toFixed(1)+'%'],
+    ['Colour rarity',m=>Math.round(100*m.rarity)],
+    ['Light core',m=>Math.round(100*m.core)],
+    ['Coloured halo',m=>Math.round(100*m.halo)],
+    ...['Fine','Medium','Broad'].map((scale,i)=>[scale+' contrast',m=>m.scales[i].toFixed(3)])
+  ]){
+    const row=document.createElement('div');
+    row.className='scoreRow';
+    row.append(document.createElement('strong'));
+    row.firstChild.textContent=label;
+    cells(row,item=>format(item.metrics));
+    rows.append(row);
+  }
   for(const k in sliders)cells(sliders[k].closest('.scoreRow'),item=>item.points[k].toFixed(2));
   const message=changes.map(({key,hex})=>'Without '+factors[key][0]+', '+hex+' leads.').join(' ');
   const gap=ranking.length>1?ranking[0].score-ranking[1].score:0;
