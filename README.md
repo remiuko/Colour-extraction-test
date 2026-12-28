@@ -8,7 +8,7 @@ The extractor samples at most 420 pixels on the longest side, groups nearby OKLa
 
 ## Local use
 
-Run `python3 -m http.server 8192` and open http://localhost:8192/. Run `node test.mjs` with Node 22.12 or later to check extraction. GitHub Pages serves the repository root on main without a build step.
+Run `python3 -m http.server 8192` and open http://localhost:8192/. Run `node test.mjs` with Node 22.12 or later to check extraction. GitHub Pages serves the repository root on `gh-pages` without a build step. To publish a tested update, fast-forward `gh-pages` to the new `main` commit.
 
 ## Browser module
 
