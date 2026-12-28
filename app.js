@@ -1,4 +1,4 @@
-import {makeTheme,ink} from './theme.js?v=10';
+import {makeTheme,ink} from './theme.js?v=12';
 import {learnChoice,preferences,extractFocalColors,defaults,normalise} from './focal_palette.js?v=10';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);

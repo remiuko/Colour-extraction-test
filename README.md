@@ -80,7 +80,7 @@ The browser stores the sampled image fingerprint, preferred HEX, two match flags
 
 ## Tracker palette
 
-Focal keeps your chosen colour as Primary. It looks across the full set of up to eight extracted shades for a dark Base, a distinct Accent, a supporting Secondary and a light Highlight. If there are too few suitable choices, it generates extra tones. The five roles stay independent of the number of raw swatches shown. Tap a role to copy its HEX value.
+Focal keeps your chosen colour as Primary. It looks across the full set of up to eight extracted shades for a dark Base, a distinct Accent, a supporting Secondary and a light Highlight. If there are too few suitable choices, it generates extra tones. Monochrome images use grey tones with distinct brightness levels. Muted palettes borrow a subtle tint from the image. The five roles stay independent of the number of raw swatches shown. Tap a role to copy its HEX value.
 
 The preview measures WCAG contrast for Highlight on Base, the button label on Accent and the Accent boundary against Base. Real text over moving artwork or translucent surfaces can have different contrast. The JSON export includes the roles, generated role names, label and contrast ratios under `theme`.
 

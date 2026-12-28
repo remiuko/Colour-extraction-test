@@ -207,3 +207,17 @@ for(const samples of [portrait.palette,battlefield.palette,gradient.palette,manu
   assert.ok(theme.contrast.button>=4.5);
   assert.ok(theme.contrast.control>=3);
 }
+
+const themeFor=(...colours)=>makeTheme(colours.map(hex=>({hex,share:100/colours.length})));
+const manga=themeFor('#F1F0EE','#919191','#CCCCCC','#020302');
+assert.equal(manga.roles.secondary,'#919191');
+assert.equal(manga.roles.highlight,'#CCCCCC');
+for(const theme of [manga,themeFor('#000000','#FFFFFF'),themeFor('#888888'),themeFor('#FAFAFA')]){
+  for(const h of Object.values(theme.roles)){
+    const rgb=h.slice(1).match(/../g).map(n=>parseInt(n,16));
+    assert.ok(Math.max(...rgb)-Math.min(...rgb)<=3);
+  }
+  assert.ok(theme.contrast.control>=3 && theme.contrast.text>=7 && theme.contrast.button>=4.5);
+  assert.equal(new Set(Object.values(theme.roles)).size,5);
+}
+assert.equal(themeFor('#EEEEEE','#111111','#888888','#FF5522').roles.accent,'#FF5522');
