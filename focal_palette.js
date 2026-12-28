@@ -43,7 +43,7 @@ function pageBounds(data,w,h){
   return {left,top,width,height};
 }
 
-export function analyse(data,w,h,{ignoreMargins=true}={}){
+export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
   const margins=pageBounds(data,w,h);
   const rect=ignoreMargins&&margins?margins:{left:0,top:0,width:w,height:h};
   const bins=new Map(), map=new Array(w*h), mean=[0,0,0], hist=new Uint32Array(32);
@@ -82,12 +82,54 @@ export function analyse(data,w,h,{ignoreMargins=true}={}){
   for(const b of groups){
     b.x/=b.n; b.y/=b.n;
   }
+  // Measure ribbons of related shades across the composition. A light band
+  // between darker fields can be more salient than either large field.
+  const rows=24,cols=16;
+  const bands=Array.from({length:rows},()=>({light:0,count:0}));
+  for(const b of groups){
+    b.chroma=Math.hypot(b.v[1],b.v[2]);
+    b.hue=Math.atan2(b.v[2],b.v[1]);
+    b.tiles=new Uint16Array(rows*cols);
+    b.lift=0;
+  }
+  map.forEach((b,i)=>{
+    const row=Math.floor((Math.floor(i/w)-rect.top)*rows/rect.height);
+    const col=Math.floor((i%w-rect.left)*cols/rect.width);
+    b.tiles[row*cols+col]++;
+    bands[row].light+=b.v[0];bands[row].count++;
+  });
+  for(const row of bands)row.light/=row.count||1;
+  const tileSize=rect.width*rect.height/(rows*cols);
+  function ribbon(b){
+    if(b.chroma<.04||tileSize<4)return 0;
+    const tiles=new Float32Array(rows*cols);
+    for(const c of groups){
+      if(c.chroma<.035||Math.cos(b.hue-c.hue)<.82||Math.abs(b.v[0]-c.v[0])>.16)continue;
+      for(let j=0;j<tiles.length;j++)tiles[j]+=c.tiles[j];
+    }
+    let peak=0;
+    for(let r=5;r<rows-5;r++){
+      if(!bands[r-5].count||!bands[r+5].count)continue;
+      const lift=bands[r].light-Math.max(bands[r-5].light,bands[r+5].light);
+      if(lift<.035)continue;
+      let width=0,own=0;
+      for(let j=r*cols;j<(r+1)*cols;j++){
+        width+=Math.min(1,tiles[j]/(tileSize*.36));
+        own+=b.tiles[j];
+      }
+      if(own<tileSize*.45)continue;
+      const strength=(width/cols)**1.35*Math.min(1,lift/.17)*Math.min(1,b.chroma/.095);
+      if(strength>peak){peak=strength;b.bandY=rect.top+(r+.5)*rect.height/rows}
+    }
+    return peak;
+  }
+  for(const b of groups)b.ribbon=ribbon(b);
   // Look both near the pixel and across the image. Coherent regions beat isolated noise.
   const span=Math.max(2,Math.round(Math.min(rect.width,rect.height)*.1));
   const heat=new Float32Array(map.length);
   map.forEach((b,i)=>{
     const x=i%w,y=Math.floor(i/w),alpha=data[4*i+3]/255;
-    let near=0,similar=0,contrast=0,n=0,lights=0;
+    let near=0,similar=0,contrast=0,n=0,lights=0,colourLift=0;
     for(const d of [1,span]){
       for(const [u,v] of [[x-d,y],[x+d,y],[x,y-d],[x,y+d]]){
         if(u<0||u>=w||v<0||v>=h)continue;
@@ -97,19 +139,22 @@ export function analyse(data,w,h,{ignoreMargins=true}={}){
         if(d===1){near++;if(delta<.09)similar++}
         else{
           contrast+=delta;n++;
-          if(other.v[0]>.97)lights++;
+          if(other.v[0]>.95)lights++;
+          colourLift+=Math.max(0,b.chroma-other.chroma);
         }
       }
     }
     const support=near?similar/near:1, local=n?contrast/n:0;
+    b.lift+=alpha*(n?colourLift/n:0);
     b.support+=support*alpha;
     b.local+=local*alpha;
     // A coloured halo next to a luminous core can be much thinner than the sky.
     const glow=n?lights/n:0;
     b.glow+=glow*alpha;
-    heat[i]=local+glow;
+    const band=b.ribbon?b.ribbon*Math.max(0,1-Math.abs(y-b.bandY)*rows/rect.height):0;
+    heat[i]=local+glow+band;
     const rgb=[data[4*i],data[4*i+1],data[4*i+2]];
-    const cost=distance(lab(rgb),b.v)+.08*(1-support)+.055*Math.hypot((x-b.x)/w,(y-b.y)/h)-.04*glow;
+    const cost=distance(lab(rgb),b.v)+.08*(1-support)+.055*Math.hypot((x-b.x)/w,(y-b.y)/h)-.04*glow-.065*band;
     if(cost<b.best){b.best=cost;b.rgb=rgb;b.index=i}
   });
   for(const b of groups){
@@ -118,24 +163,51 @@ export function analyse(data,w,h,{ignoreMargins=true}={}){
     // Measure chromatic contrast separately so darkness alone cannot win.
     const chromatic=Math.hypot(b.v[1]-mean[1],b.v[2]-mean[2]);
     const contrast=Math.abs(b.v[0]-mean[0]);
-    b.hue=Math.atan2(b.v[2],b.v[1]);
-    b.chroma=chroma;
+
     let family=0;
     for(const other of groups){
       const angle=Math.atan2(other.v[2],other.v[1])-b.hue;
       const strength=Math.min(1,Math.hypot(other.v[1],other.v[2])/.08);
       family+=other.n*strength*Math.max(0,(Math.cos(angle)-.6)/.4);
     }
-    const evidence=Math.min(1,b.n/Math.max(1,area*.001));
+    // Small connected accents need only a few neighbours. Prevent a
+    // handful of disconnected pixels from competing as a single object.
+    const evidence=Math.min(1,b.n/Math.max(1,Math.min(18,area*.00018)));
+    const lift=b.lift/b.n;
+    const concentrated=Math.min(1,lift/.10)*Math.min(1,chroma/.13);
+    const edge=Math.min(b.x-rect.left,rect.left+rect.width-b.x)/rect.width;
+    const vertical=Math.min(b.y-rect.top,rect.top+rect.height-b.y)/rect.height;
+    const interior=.75+.25*Math.min(1,Math.min(edge,vertical)*5);
     const distinct=1-.67*Math.min(1,family/area);
     const brightness=.68+.46*b.v[0]+Math.min(.7,2.4*b.glow/b.n);
-    b.score=(.015+distinct*brightness*(1.75*chroma+1.15*chromatic)+.25*contrast+.32*b.local/b.n)
-      *(.01+.99*Math.sqrt(b.support/b.n))*evidence*(1-.55*b.n/area);
+    b.score=(.015+distinct*brightness*(1.75*chroma+1.15*chromatic)+.16*contrast+.22*b.local/b.n
+        +.52*concentrated+.95*b.ribbon)*interior
+      *(.001+.999*Math.sqrt(b.support/b.n))*evidence*(1-.55*b.n/area);
   }
   groups.sort((a,b)=>b.score-a.score);
+  // Look for a concentrated source of light in or near the dominant band.
+  // Check a small neighbourhood so isolated white flecks cannot take this spot.
   const winner=groups[0], chosen=[winner];
+  if(winner.ribbon>.18){
+    let peak=0,highlight;
+    const radius=Math.max(1,Math.round(span*.12));
+    map.forEach((b,i)=>{
+      const x=i%w,y=Math.floor(i/w);
+      if(b.v[0]<.91||Math.abs(y-winner.bandY)>rect.height*.16||
+        x<radius||x>=w-radius||distance(winner.v,b.v)<.085)return;
+      let light=0;
+      for(const row of [-radius,0,radius])for(const col of [-radius,0,radius]){
+        if(map[i+row*w+col]?.v[0]>.89)light++;
+      }
+      if(light<7)return;
+      const score=b.v[0]+light*.012-.12*Math.abs(x/w-.5)-.25*Math.abs(y-winner.bandY)/h;
+      if(score>peak){peak=score;highlight=b}
+    });
+    if(highlight)chosen.push(highlight);
+  }
+  const hasHighlight=chosen.length>1;
   // Keep the accent first, then balance coverage with perceptual separation.
-  for(let k=1;k<8;k++){
+  for(let k=chosen.length;k<8;k++){
     let pick,highest=0;
     for(const b of groups){
       const delta=Math.min(...chosen.map(c=>distance(b.v,c.v)));
@@ -155,12 +227,27 @@ export function analyse(data,w,h,{ignoreMargins=true}={}){
     weighted[Math.min(31,Math.floor(luminance*32))]+=heat[i]*data[p+3]/255;
   });
   const common=groups.reduce((a,b)=>a.n>b.n?a:b);
-  const palette=chosen.map(b=>({hex:hex(b.rgb),rgb:b.rgb,share:100*b.n/area,
+  const palette=chosen.map((b,i)=>({role:i===0?"focal":i===1&&hasHighlight?"highlight":"supporting",hex:hex(b.rgb),rgb:b.rgb,share:100*b.n/area,
     x:(b.index%w+.5)/w,y:(Math.floor(b.index/w)+.5)/h}));
-  return {palette,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
+  if(focus && Number.isFinite(focus.x) && Number.isFinite(focus.y)){
+    // Keep the automatic heatmap and coverage intact when manually sampling.
+    let closest=Infinity,index;
+    map.forEach((b,i)=>{
+      const d=(i%w+.5-focus.x*w)**2+(Math.floor(i/w)+.5-focus.y*h)**2;
+      if(d<closest){closest=d;index=i}
+    });
+    const rgb=Array.from(data.slice(index*4,index*4+3));
+    const duplicate=chosen.indexOf(map[index]);
+    if(duplicate>=0)palette.splice(duplicate,1);
+    for(const item of palette)if(item.role==='focal')item.role='automatic';
+    palette.unshift({role:'picked',rgb,hex:hex(rgb),share:100*map[index].n/area,
+      x:(index%w+.5)/w,y:(Math.floor(index/w)+.5)/h});
+  }
+  const reason=winner.ribbon>.18?'band':winner.lift/winner.n>.055?'accent':'contrast';
+  return {palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
-export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true}={}){
+export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null}={}){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   const scale=Math.min(1,420/Math.max(width,height));
   const canvas=document.createElement('canvas');
@@ -168,7 +255,7 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true}={}){
   canvas.height=Math.max(1,Math.round(height*scale));
   const ctx=canvas.getContext('2d');
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins});
+  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus});
   result.palette=result.palette.slice(0,Math.max(1,Math.min(8,paletteSize)));
   return {...result,focalColor:result.palette[0].hex};
 }

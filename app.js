@@ -1,4 +1,4 @@
-import {extractFocalColors} from './focal_palette.js?v=2';
+import {extractFocalColors} from './focal_palette.js?v=3';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -21,6 +21,8 @@ function hsv(rgb){
 function name([h,s,v]){
   if(v<9)return 'Black';
   if(s<8)return v>94?'White':v<32?'Charcoal':'Grey';
+  if(v>82&&s<35&&h>=12&&h<50)return 'Peach';
+  if(v>78&&h>=310&&h<355)return 'Pink';
   if(h<46&&h>=15&&v<62)return 'Brown';
   return ['Red','Vermilion','Orange','Gold','Yellow','Lime','Green','Teal','Cyan','Blue','Indigo','Violet','Magenta','Pink','Red']
     [[8,20,38,51,67,90,161,177,200,234,256,282,320,347,361].findIndex(end=>h<end)];
@@ -36,12 +38,14 @@ function view(showHeat){
   $('overlay').hidden=!showHeat;
   $('original').setAttribute('aria-pressed',!showHeat);
   $('heat').setAttribute('aria-pressed',showHeat);
-  $('help').textContent=showHeat?'Yellow marks the strongest candidates. Dark blue marks the weakest.':'Drop or paste an image anywhere to try your own.';
+  $('help').textContent=showHeat?'Yellow marks the strongest candidates. Dark blue marks the weakest.':'Tap the image to pick a colour. Drop or paste to change images.';
 }
-function draw(image,label,demo=false,ignoreMargins=true){
+function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
-  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins});
-  current={image,label,demo};
+  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus});
+  current={image,label,demo,focus};
+  $('heading').textContent=focus?'Picked colour':'Focal colour';
+  $('auto').hidden=!focus;
   $('trim').checked=ignoreMargins;
   $('marginOption').hidden=!next.margins;
   const {left,top,width,height}=next.rect;
@@ -74,6 +78,9 @@ function draw(image,label,demo=false,ignoreMargins=true){
   $('common').innerHTML='<i style="background:'+common.hex+'"></i>'+common.hex+' · '+percent(common.share);
   $('explanation').textContent=share>99.999?'The visible image contains one colour group.':common.hex===hex?
     'The most common colour also stands out the most.':(s<8?'Lightness contrast makes this shade stand out.':'Colour intensity and contrast make this patch stand out against its surroundings.');
+  if(result.reason==='band')$('explanation').textContent='This colour forms a broad band of light between darker areas.';
+  if(result.reason==='accent')$('explanation').textContent='This patch is more vivid than the colours around it.';
+  if(focus)$('explanation').textContent='You picked this sample. Coverage includes similar shades across the analysed area.';
   const overlay=$('overlay');
   overlay.width=result.w;overlay.height=result.h;
   const ctx=overlay.getContext('2d'),pixels=ctx.createImageData(result.w,result.h);
@@ -88,16 +95,16 @@ function renderPalette(){
   const n=Number($('count').value),palette=result.palette.slice(0,n);
   const box=$('swatches');
   box.replaceChildren();box.style.setProperty('--n',palette.length);
-  palette.forEach(({hex,share},i)=>{
+  palette.forEach(({hex,share,role:key})=>{
     const b=document.createElement('button');
     b.className='swatch';b.title='Copy '+hex;
-    const role=i===0?'Focal':hex===result.common.hex?'Most common':'';
+    const role=({focal:'Focal',picked:'Picked',automatic:'Auto',highlight:'Highlight'})[key]||(hex===result.common.hex?'Most common':'');
     b.innerHTML='<i style="background:'+hex+'"></i><span>'+hex+copyIcon+'</span><small>'+(role?role+' · ':'')+percent(share)+'</small>';
     b.onclick=()=>copy(hex);
     box.append(b);
   });
   $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Select a swatch to copy its HEX value.';
-  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+" });";
+  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
 }
 function charts(){
   for(const id of ['originalThumb','heatmap']){
@@ -174,6 +181,25 @@ $('original').onclick=()=>view(false);
 $('heat').onclick=()=>view(true);
 $('marker').onchange=e=>$('pin').hidden=!e.target.checked;
 $('count').onchange=renderPalette;
+function pick(focus){
+  const heat=!$('overlay').hidden;
+  draw(current.image,current.label,current.demo,$('trim').checked,focus);
+  $('marker').checked=true;
+  $('pin').hidden=false;
+  view(heat);
+}
+$('frame').onclick=e=>{
+  const box=$('frame').getBoundingClientRect();
+  pick({x:(e.clientX-box.left)/box.width,y:(e.clientY-box.top)/box.height});
+};
+$('frame').onkeydown=e=>{
+  const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1],Enter:[0,0],' ':[0,0]};
+  if(!Object.hasOwn(moves,e.key))return;
+  e.preventDefault();
+  const {x,y}=result.palette[0], [dx,dy]=moves[e.key];
+  pick({x:x+dx/result.w,y:y+dy/result.h});
+};
+$('auto').onclick=()=>pick(null);
 $('trim').onchange=()=>{
   const heat=!$('overlay').hidden;
   draw(current.image,current.label,current.demo,$('trim').checked);
@@ -202,7 +228,7 @@ for(const tab of tabs){
 $('why').onclick=()=>selectTab(tabs[1]);
 $('copyCode').onclick=()=>copy($('code').textContent);
 $('export').onclick=()=>{
-  const palette=result.palette.slice(0,Number($('count').value)).map((c,i)=>({...c,name:name(hsv(c.rgb)),role:i?'supporting':'focal',hsv:hsv(c.rgb)}));
+  const palette=result.palette.slice(0,Number($('count').value)).map(c=>({...c,name:name(hsv(c.rgb)),hsv:hsv(c.rgb)}));
   const payload={source,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
   const a=document.createElement('a');
   a.download='focal-palette.json';

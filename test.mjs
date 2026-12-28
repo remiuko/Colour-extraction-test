@@ -34,3 +34,41 @@ for(const tone of [0,255]){
   assert.ok(art.weighted[31]>0);
   assert.equal(analyse(page,100,100,{ignoreMargins:false}).rect.width,100);
 }
+
+// Small gradients around a bright light, surrounded by large near-uniform fields.
+function scene(pixel){
+  const w=400,h=300,rgba=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)rgba.set([...pixel(x,y),255],4*(y*w+x));
+  return analyse(rgba,w,h);
+}
+const portrait=scene((x,y)=>{
+  const r=Math.hypot(x-228,(y-128)*1.6);
+  if(r<2)return [255,249,222];
+  if(r<4.6)return [247-r*5,82+r*9,39+r*5];
+  if(y>124&&y<137&&x>174&&x<258)return [254,222,198];
+  if(x>165&&x<245&&y>146&&y<235)return [245,221,195];
+  return [1,3,0];
+});
+const battlefield=scene((x,y)=>{
+  const r=Math.hypot(x-208,y-135);
+  if(r<11)return [255,251,242];
+  if(r<19)return [255,234-(r-11)*3,190-(r-11)*3];
+  if(y<70)return y<64?[0,61,161]:[33,100,198];
+  if(y<163)return y<87?[125,105,174]:y<110?[182,130,185]:y<140?[233,167,207]:[250,219,215];
+  return y<210?[156,70,58]:[75,28,18];
+});
+assert.equal(portrait.palette[0].hex,'#E67138');
+assert.deepEqual(battlefield.palette.slice(0,2).map(c=>c.hex),['#E9A7CF','#FFFBF2']);
+const gradient=scene((x,y)=>{
+  const r=Math.hypot(x-208,y-135);
+  if(r<11)return [255,251,242];
+  if(r<19)return [255,234-(r-11)*3,190-(r-11)*3];
+  if(y<64)return [0,61,161];
+  if(y<155&&y>110&&x%50<9)return [89,38,29];
+  if(y<155)return [Math.min(250,4.4*(y-64)+33),Math.min(225,90+1.45*(y-64)),208];
+  return [Math.max(40,194-y+155),Math.max(12,85-y+155),Math.max(5,65-y+155)]
+})
+assert.equal(gradient.reason,'band');
+assert.equal(gradient.palette[0].hex,'#EB9DD0');
+assert.equal(gradient.palette[1].role,'highlight');
+assert.equal(gradient.palette[1].hex,'#FFFBF2');

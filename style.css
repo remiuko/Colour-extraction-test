@@ -103,3 +103,8 @@ section#analysis{border:0;padding-top:0}
  [role=tab] svg{display:none}
  #frame{max-width:100%}
 }
+
+#frame{cursor:crosshair}
+#pin{pointer-events:none}
+#auto{font-size:12px;min-height:32px;padding:0 9px}
+#heading{flex:1}

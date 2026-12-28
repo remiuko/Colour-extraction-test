@@ -26,3 +26,9 @@ Each swatch includes HEX, RGB, percentage share and normalised marker coordinate
 Compare the source and saliency heatmap, RGB groups, saliency-weighted linear luminance, OKLab colour distribution and unweighted perceptual lightness. The plots update with the current image and margin setting.
 
 Focal automatically excludes likely black or white page frames when all four edges surround a filled rectangle. Use **Exclude page margins** to compare with the full page, or pass `ignoreMargins: false` to the module. Exported coordinates remain relative to the full image. The JSON field `analysisArea` describes the selected rectangle in sampled pixels.
+
+## Focal selection
+
+The automatic ranking considers both small, vivid details and bands of related shades spanning the scene between darker areas. A concentrated light near a winning band can take the second palette slot as a highlight. This is a visual heuristic and can miss the subject you had in mind.
+
+Tap the source image or use the arrow keys to pick a sample and choose **Reset to auto** to undo it. Pass `focus: {x: 0.5, y: 0.5}` to the module to sample near the centre. The nearest visible analysis pixel becomes the first swatch. The saliency heatmap stays automatic.

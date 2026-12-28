@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -27,12 +27,12 @@
       <div class="row"><h2>Source image</h2>
         <div class="switch"><button aria-pressed="true" id="original">Original</button><button aria-pressed="false" id="heat">Heatmap</button></div>
       </div>
-      <div id="stage"><div id="frame"><canvas id="photo"></canvas><canvas id="overlay" hidden></canvas><div id="bounds" hidden></div><div id="pin" aria-hidden="true"></div></div></div>
+      <div id="stage"><div id="frame" role="button" tabindex="0" aria-label="Pick a colour from the image. Use arrow keys to adjust the sample."><canvas id="photo"></canvas><canvas id="overlay" hidden></canvas><div id="bounds" hidden></div><div id="pin" aria-hidden="true"></div></div></div>
       <div class="info"><span id="source"></span><button id="demo" hidden>Use example</button><label><input id="marker" type="checkbox" checked>Show marker</label></div>
       <p id="help">Drop or paste an image anywhere to try your own.</p>
     </section>
     <section>
-      <div class="row"><h2>Focal colour</h2><button id="why" aria-label="How the focal colour is chosen" title="How it works">?</button></div>
+      <div class="row"><h2 id="heading">Focal colour</h2><button id="auto" hidden>Reset to auto</button><button id="why" aria-label="How the focal colour is chosen" title="How it works">?</button></div>
       <article>
         <div id="block"><span id="colourName"></span><button id="hex" title="Copy HEX"></button></div>
         <div class="values">
@@ -63,12 +63,12 @@
       <div><h3>Lightness</h3><canvas id="hist" width="600" height="210" aria-label="Lightness histogram"></canvas><small>Visible pixel count, from dark to light.</small></div>
     </div>
     <h3>How the colours were chosen</h3>
-    <p>Focal groups similar colours in OKLab. A distinct patch scores higher when it contrasts with its neighbours and the whole image. Vivid colours get extra weight. Isolated pixels and large uniform areas get less. The marker shows a sample from the winning group.</p>
+    <p>Focal groups similar colours in OKLab. A distinct patch scores higher when it contrasts with its neighbours and the whole image. Vivid colours get extra weight. Isolated pixels and large uniform areas get less. Broad, luminous bands and small clusters that are more colourful than their surroundings receive extra weight. Tap the image to pick a sample manually. The heatmap keeps showing the automatic analysis.</p>
     <p>Coverage estimates the proportion of visible pixels in each colour group inside the selected area. The palette keeps distinct groups, so its percentages may total less than 100%. On the heatmap, yellow shows the strongest candidates and dark blue shows the weakest.</p>
     <h3>Use in JavaScript</h3><p>Save <a href="./focal_palette.js" download>focal_palette.js</a> beside your module and pass in a loaded image.</p>
     <pre><code id="code"></code></pre><button id="copyCode">Copy code</button>
   </section>
 </main>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body></html>
