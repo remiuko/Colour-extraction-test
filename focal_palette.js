@@ -412,7 +412,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
       x:(index%w+.5)/w,y:(Math.floor(index/w)+.5)/h});
   }
   const reason=winner.ribbon>.18?'band':winner.lift/winner.n>.055?'accent':'contrast';
-  return {regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
+  return {signals:groups.map(b=>b.signals),regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
 export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults,adaptive=true}={}){
@@ -427,3 +427,7 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus
   result.palette=result.palette.slice(0,Math.max(1,Math.min(8,paletteSize)));
   return {...result,focalColor:result.palette[0].hex};
 }
+
+
+// Perceptual distance on the same scale as colour grouping.
+export const colourDistance=(a,b)=>distance(lab(a),lab(b));

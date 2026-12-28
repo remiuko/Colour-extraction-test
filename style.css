@@ -146,3 +146,16 @@ section#analysis{border:0;padding-top:0}
 #comparison span{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:8px;background:white;padding:7px 10px;font-size:13px;font-variant-numeric:tabular-nums}
 #comparison .current{border-color:var(--blue);font-weight:600}
 #comparison i{width:17px;height:17px;border-radius:4px;box-shadow:inset 0 0 0 1px #0002}
+.chartHead,#trials>div,.plotInfo,#trials strong{display:flex;align-items:center;gap:8px}
+.chartHead{justify-content:space-between;min-height:38px;flex-wrap:wrap}
+#testStatus:not(:empty){margin-top:14px;font-weight:600}
+#trials{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:0 18px}
+#trials>div{flex-wrap:wrap;padding:10px 0;font-size:13px;border-bottom:1px solid var(--line)}
+#trials strong{margin-left:auto}
+#trials small{margin:0}
+.plotInfo i,#trials i{width:16px;height:16px;border:1px solid #0002;border-radius:4px}
+.plotInfo{min-height:24px;font-size:13px;font-weight:600}
+#mapNote{display:block;margin-top:8px}
+.charts canvas[tabindex]{cursor:crosshair}
+#rgbPlot{cursor:grab;touch-action:none}
+#rgbPlot:active{cursor:grabbing}

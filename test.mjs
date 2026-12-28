@@ -150,3 +150,20 @@ assert.deepEqual(fixed.decision.weights,normalise(custom));
 assert.deepEqual(auto.decision.base,fixed.decision.weights);
 assert.equal(auto.decision.weights.glow,0);
 assert.deepEqual(evaluate(custom,{x:.7,y:.7}).decision,auto.decision);
+
+import {colourDistance} from './focal_palette.js';
+assert.equal(colourDistance(red,red),0);
+assert.ok(colourDistance(red,grey)>.055);
+assert.ok(colourDistance(red,[247,42,21])<.055);
+for(const image of [portrait,battlefield,gradient,manual]){
+  const id=image.regions.find(Boolean);
+  assert.ok(id);
+  assert.deepEqual(image.signals[0],image.decision.ranking[0].signals);
+  for(const region of new Set(image.regions)){
+    if(!region)continue;
+    for(const key of Object.keys(defaults)){
+      const v=image.signals[region-1][key];
+      assert.ok(v>=0&&v<=1);
+    }
+  }
+}

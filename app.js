@@ -1,4 +1,4 @@
-import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=7';
+import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=8';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -43,6 +43,7 @@ function view(showHeat){
 function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights,adaptive:$('adaptive').checked});
+  resetTrials();
   current={image,label,demo,focus};
   $('heading').textContent=focus?'Picked colour':'Focal colour';
   $('auto').hidden=!focus;
@@ -311,46 +312,206 @@ function showRanking(){
     (gap<.005?'Virtual tie.':ranking[0].hex+' leads by '+gap.toFixed(2)+' points.')+' '+
     (message||(Object.values(weights).filter(Boolean).length>1?'Removing any one factor leaves the winner unchanged.':'One factor is active.'));
 }
-function charts(){
-  showRanking();
-  for(const id of ['originalThumb','heatmap']){
-    const c=$(id);
-    c.width=result.w;c.height=result.h;
-    const ctx=c.getContext('2d');
-    ctx.drawImage($('photo'),0,0,c.width,c.height);
-    if(id==='heatmap'){
-      ctx.drawImage($('overlay'),0,0);
-      const {left,top,width,height}=result.rect;
-      ctx.fillStyle='#192238cc';
-      ctx.rect(0,0,c.width,c.height);
-      ctx.rect(left,top,width,height);
-      ctx.fill('evenodd');
+let worker,report;
+function resetTrials(){
+  worker?.terminate();
+  worker=null;
+  report=null;
+  $('trials').replaceChildren();
+  $('testStatus').textContent='';
+  $('runTests').textContent='Run checks';
+}
+$('runTests').onclick=()=>{
+  if(worker){resetTrials();return}
+  resetTrials();
+  const base=document.createElement('canvas');
+  base.width=result.w;base.height=result.h;
+  base.getContext('2d').drawImage(current.image,0,0,base.width,base.height);
+  const options={weights,adaptive:result.decision.adaptive,ignoreMargins:$('trim').checked};
+  const original=result.decision.ranking[0].hex;
+  const reference=original.slice(1).match(/../g).map(c=>parseInt(c,16));
+  const tests=[['Resize 75%',.75],['Resize 50%',.5],['Crop 5% per edge',1,.05],
+    ['Crop 10% per edge',1,.10],['JPEG 80%',1,0,.8],['JPEG 50%',1,0,.5]];
+  const trials=[];
+  const job=worker=new Worker('./stability.js?v=8',{type:'module'});
+  $('runTests').textContent='Cancel';
+  function stop(message){
+    if(worker!==job)return;
+    job.terminate();worker=null;
+    $('runTests').textContent='Run again';
+    $('testStatus').textContent=message;
+  }
+  job.onerror=()=>stop('Unable to run the checks. Try again.');
+  async function run(){
+    const [name,scale,crop=0,quality]=tests[trials.length];
+    $('testStatus').textContent='Checking '+name+' · '+(trials.length+1)+' of 6';
+    const c=document.createElement('canvas');
+    const x=Math.floor(base.width*crop),y=Math.floor(base.height*crop);
+    c.width=Math.max(1,Math.round((base.width-2*x)*scale));
+    c.height=Math.max(1,Math.round((base.height-2*y)*scale));
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(base,x,y,base.width-2*x,base.height-2*y,0,0,c.width,c.height);
+    let pixels=ctx.getImageData(0,0,c.width,c.height).data;
+    if(quality){
+      const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',quality));
+      const image=await createImageBitmap(blob);
+      ctx.drawImage(image,0,0);image.close();
+      const compressed=ctx.getImageData(0,0,c.width,c.height).data;
+      for(let i=3;i<pixels.length;i+=4)compressed[i]=pixels[i];
+      pixels=compressed;
+    }
+    if(job===worker)job.postMessage({pixels,width:c.width,height:c.height,options,reference},[pixels.buffer]);
+  }
+  function next(){run().catch(()=>stop('Could not prepare this image variation.'))}
+  job.onmessage=({data})=>{
+    if(job!==worker)return;
+    const [name]=tests[trials.length];
+    trials.push({name,...data});
+    const row=document.createElement('div');
+    row.innerHTML='<span>'+name+'</span>'+(data.error?'Unavailable':
+      '<strong><i style="background:'+data.hex+'"></i>'+data.hex+'</strong><small>Δ '+data.delta.toFixed(3)+'</small><span>'+(data.match?'Match':'Shift')+'</span>');
+    $('trials').append(row);
+    if(trials.length<tests.length)return next();
+    const valid=trials.filter(t=>!t.error).length,matches=trials.filter(t=>t.match).length;
+    report={original,threshold:.055,trials,valid,matches};
+    stop(valid?matches+' of '+valid+' matched '+original+' · '+Math.round(100*matches/valid)+'% stable':'No usable variations.');
+  };
+  next();
+};
+for(const [key,[name]] of Object.entries(factors))$('layer').add(new Option(name,key));
+$('layer').onchange=paintMap;
+function paintMap(){
+  const {w,h,regions,signals}=result,key=$('layer').value;
+  const canvas=$('heatmap'),ctx=canvas.getContext('2d');
+  canvas.width=w;canvas.height=h;
+  ctx.drawImage($('photo'),0,0,w,h);
+  if(key==='overall'){
+    ctx.drawImage($('overlay'),0,0);
+    $('mapNote').textContent='Combined visual emphasis with the current weights.';
+  }else{
+    const img=ctx.getImageData(0,0,w,h);
+    regions.forEach((id,i)=>{
+      if(!id)return;
+      const t=signals[id-1][key];
+      img.data.set([20+315*t,24+216*t*t,85+125*Math.sin(Math.PI*t)-66*t,255],4*i);
+    });
+    ctx.putImageData(img,0,0);
+    $('mapNote').textContent=factors[key][1]+'. Shows each shade’s strength before weighting.';
+  }
+  const {left,top,width,height}=result.rect;
+  ctx.fillStyle='#192238cc';
+  ctx.rect(0,0,w,h);ctx.rect(left,top,width,height);ctx.fill('evenodd');
+}
+
+const plots=['rgbPlot','plot','weighted','hist'];
+const coords={},selection={},backgrounds={};
+let yaw=.62,pitch=.4,drag;
+function rotate(){
+  const ctx=$('rgbPlot').getContext('2d');
+  ctx.clearRect(0,0,840,400);
+  const project=([r,g,b])=>{
+    r-=127.5;g-=127.5;b-=127.5;
+    const depth=b*Math.cos(yaw)-r*Math.sin(yaw);
+    return [420+1.55*(r*Math.cos(yaw)+b*Math.sin(yaw)),
+      200-.8*(g*Math.cos(pitch)+depth*Math.sin(pitch)),depth*Math.cos(pitch)-g*Math.sin(pitch)];
+  };
+  ctx.strokeStyle='#bcc0cc';ctx.lineWidth=1.5;ctx.font='22px sans-serif';
+  for(let i=0;i<8;i++){
+    const corner=[1,2,4].map(bit=>i&bit?255:0);
+    const [x,y]=project(corner);
+    for(let axis=0;axis<3;axis++){
+      if(corner[axis])continue;
+      const end=corner.slice();end[axis]=255;
+      const [u,v]=project(end);
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+      if(!i){ctx.fillStyle='#414759';ctx.fillText('RGB'[axis],u<420?u-24:u+6,v+6)}
     }
   }
-  const rgb=$('rgbPlot').getContext('2d'),weighted=$('weighted').getContext('2d');
-  for(const ctx of [rgb,weighted]){
-    ctx.clearRect(0,0,840,400);
-    ctx.font='23px sans-serif';
-    ctx.fillStyle='#565966';
+  const dots=coords.rgbPlot=result.points.map(([,,hex,share],index)=>{
+    const [x,y,z]=project(hex.slice(1).match(/../g).map(v=>parseInt(v,16)));
+    return {x,y,z,hex,share,index,r:5+38*Math.sqrt(share)};
+  });
+  for(const p of dots.slice().sort((a,b)=>a.z-b.z)){
+    ctx.fillStyle=p.hex;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fill();ctx.strokeStyle='#191b2233';ctx.stroke();
   }
-  // Oblique RGB projection with black at the origin.
-  const project=([r,g,b])=>[120+2*r+.55*b,350-.8*g-.37*b];
-  for(const [label,values] of [['R',[255,0,0]],['G',[0,255,0]],['B',[0,0,255]]]){
-    const [x,y]=project(values);
-    rgb.beginPath();rgb.moveTo(120,350);rgb.lineTo(x,y);
-    rgb.strokeStyle='#a9afbd';rgb.lineWidth=2;rgb.stroke();
-    rgb.fillStyle='#535866';rgb.fillText(label,x-30,y+6);
-  }
-  for(const [,,colour,share] of [...result.points].reverse()){
-    const [x,y]=project(colour.slice(1).match(/../g).map(v=>parseInt(v,16)));
-    rgb.fillStyle=colour;
-    rgb.beginPath();rgb.arc(x,y,5+50*Math.sqrt(share),0,Math.PI*2);
-    rgb.fill();rgb.strokeStyle='#191b2233';rgb.stroke();
-  }
-  rgb.beginPath();
-  rgb.arc(...project(result.palette[0].rgb),10+50*Math.sqrt(result.palette[0].share/100),0,Math.PI*2);
-  rgb.strokeStyle='white';rgb.lineWidth=8;rgb.stroke();
-  rgb.strokeStyle='#191b22';rgb.lineWidth=3;rgb.stroke();
+  const chosen=dots[selection.rgbPlot];
+  const [x,y]=chosen?[chosen.x,chosen.y]:project(result.palette[0].rgb);
+  ctx.beginPath();ctx.arc(x,y,chosen?chosen.r+5:10+38*Math.sqrt(result.palette[0].share/100),0,Math.PI*2);
+  ctx.strokeStyle='white';ctx.lineWidth=7;ctx.stroke();
+  ctx.strokeStyle='#191b22';ctx.lineWidth=3;ctx.stroke();
+}
+$('resetView').onclick=()=>{yaw=.62;pitch=.4;selection.rgbPlot=null;$('rgbPlotInfo').textContent='';rotate()};
+function inspect(id,index){
+  const p=coords[id][index];
+  if(!p)return;
+  selection[id]=index;
+  const info=$(id+'Info');
+  if(p.hex)info.innerHTML='<i style="background:'+p.hex+'"></i>'+p.hex+' · '+percent(100*p.share)+' coverage';
+  else info.textContent=p.label;
+  if(id==='rgbPlot')return rotate();
+  const canvas=$(id),ctx=canvas.getContext('2d');
+  ctx.putImageData(backgrounds[id],0,0);
+  ctx.beginPath();
+  if(p.hex)ctx.arc(p.x,p.y,9+30*Math.sqrt(p.share),0,Math.PI*2);
+  else ctx.rect(p.x-(id==='hist'?8:11),8,id==='hist'?16:22,id==='hist'?192:334);
+  ctx.strokeStyle='white';ctx.lineWidth=6;ctx.stroke();
+  ctx.strokeStyle='#191b22';ctx.lineWidth=2;ctx.stroke();
+}
+for(const id of plots){
+  const c=$(id),info=document.createElement('div');
+  info.id=id+'Info';info.className='plotInfo';info.setAttribute('role','status');
+  c.after(info);c.tabIndex=0;
+  c.setAttribute('aria-description','Tap to inspect or use left and right arrows to step through values.');
+  c.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    const n=coords[id].length;
+    inspect(id,((selection[id]??(e.key==='ArrowRight'?-1:0))+(e.key==='ArrowRight'?1:-1)+n)%n);
+  };
+  c.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    c.setPointerCapture(e.pointerId);
+    drag={id,x:e.clientX,y:e.clientY,yaw,pitch};
+  };
+  c.onpointermove=e=>{
+    if(!drag||drag.id!==id||!e.isPrimary)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.hypot(dx,dy)<5&&!drag.moved)return;
+    drag.moved=true;
+    if(id==='rgbPlot'){
+      yaw=drag.yaw+dx*.012;pitch=drag.pitch+dy*.012;
+      rotate();
+    }
+  };
+  c.onpointercancel=c.onlostpointercapture=()=>{drag=null};
+  c.onpointerup=e=>{
+    if(!drag||drag.moved||!e.isPrimary)return;
+    const rect=c.getBoundingClientRect();
+    const x=(e.clientX-rect.left)*c.width/rect.width,y=(e.clientY-rect.top)*c.height/rect.height;
+    let best=Infinity,index;
+    coords[id].forEach((p,i)=>{
+      const d=(x-p.x)**2+(p.hex?(y-p.y)**2:0);
+      if(d<best){best=d;index=i}
+    });
+    inspect(id,index);
+  };
+}
+function charts(){
+  showRanking();
+  for(const id of plots){selection[id]=null;$(id+'Info').textContent=''}
+  const thumb=$('originalThumb');
+  thumb.width=result.w;thumb.height=result.h;
+  thumb.getContext('2d').drawImage($('photo'),0,0,result.w,result.h);
+  paintMap();
+  rotate();
+  coords.plot=result.points.map(([a,b,hex,share])=>({x:300+800*a,y:105-290*b,hex,share}));
+  const total=result.weighted.reduce((a,b)=>a+b,0);
+  coords.weighted=Array.from(result.weighted,(v,i)=>({x:34+i*25,label:'Bin '+(i+1)+' · '+(v?percent(100*v/total):'0%')+' of weighted luminance samples'}));
+  coords.hist=Array.from(result.hist,(v,i)=>({x:20+i*18,label:'Lightness '+(i/32).toFixed(3)+'–'+((i+1)/32).toFixed(3)+' · '+v+' pixels'}));
+  const weighted=$('weighted').getContext('2d');
+  weighted.clearRect(0,0,840,400);
+  weighted.font='23px sans-serif';weighted.fillStyle='#565966';
   weighted.fillText('Dark',25,380);weighted.fillText('Light',757,380);
   const peak=Math.max(...result.weighted);
   weighted.fillStyle='#5146db';
@@ -364,6 +525,10 @@ function charts(){
   const max=Math.max(...result.hist);
   hist.fillStyle='#5651d7';
   result.hist.forEach((v,i)=>hist.fillRect(12+i*18,200,15,-185*v/max));
+  for(const id of ['plot','hist','weighted']){
+    const c=$(id);
+    backgrounds[id]=c.getContext('2d').getImageData(0,0,c.width,c.height);
+  }
 }
 async function load(file){
   if(!file)return;
@@ -435,7 +600,7 @@ $('why').onclick=()=>selectTab(tabs[1]);
 $('copyCode').onclick=()=>copy($('code').textContent);
 $('export').onclick=()=>{
   const palette=result.palette.slice(0,Number($('count').value)).map(c=>({...c,name:name(hsv(c.rgb)),hsv:hsv(c.rgb)}));
-  const payload={source,decision:result.decision,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
+  const payload={source,stability:report,decision:result.decision,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
   const a=document.createElement('a');
   a.download='focal-palette.json';
   a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));

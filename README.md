@@ -59,3 +59,11 @@ Adaptive scoring is on by default. Switch it off in Analysis or pass `adaptive: 
 Composition recognition uses measured image structure. Small intense or unusual accents favour Flash and Distinctness, concentrated light favours Glow, bright horizontal bands favour Band, broad connected colour fields favour Coverage, and muted scenes favour Contrast. Multiple cues can contribute together. A single shade or a scene with no strong cue uses the base weights. These heuristics do not identify objects or faces.
 
 Each cue above 0.18 gradually scales the base weights. Multipliers are bounded between 0.6 and 1.8 before normalising to 100 points. Zero weights remain disabled. The exported decision contains the leading profile, cue strengths, base weights, adjusted weights, applied weights and both automatic winners. Cue strengths are descriptive measurements, not probabilities.
+
+## Exploring results
+
+In Analysis choose Overall for the weighted heatmap, or one of six factors to see its unweighted strength on a 0–1 scale. Each factor map colours all pixels in the same OKLab group equally. Excluded regions have no score.
+
+Drag the RGB cloud to rotate it and tap to inspect a nearby group. Tap either histogram or the OKLab plot to inspect values. Focus a chart and use the left and right arrow keys to step through its data. Chart selection does not change the extracted palette.
+
+**Run checks** compares the automatic winner with six variants of the sampled image. Two are resized, two are cropped symmetrically and two are JPEG compressed with the original alpha channel restored. The worker reuses the current slider, adaptive and margin settings. Each result lists its OKLab distance from the original winner. A match has distance below 0.055. The fraction of valid trials matching describes repeatability under these transformations, not accuracy. This is a test of the sample, which is at most 420 pixels on its longest side. A completed report is included under `stability` in the JSON export until the next extraction.

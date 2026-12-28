@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -75,11 +75,16 @@
       <div id="sensitivity" role="status"></div>
       <small>Points measure visual emphasis, not confidence. The palette also keeps a nearby highlight and distinct supporting shades. Manual picks leave this ranking unchanged.</small>
     </div>
+    <div class="decision">
+      <div class="chartHead"><h3>Extraction stability</h3><button id="runTests">Run checks</button></div>
+      <small>Compare the automatic winner with six variations of the sampled image. A match is within 0.055 in OKLab, the same threshold used to group shades.</small>
+      <div id="testStatus" role="status"></div><div id="trials"></div>
+    </div>
     <div class="charts">
-      <div><h3>Original image</h3><canvas id="originalThumb" aria-label="Original image"></canvas></div>
-      <div><h3>Saliency heatmap</h3><canvas id="heatmap" aria-label="Heatmap of standout colours"></canvas><small class="key">Low <i></i> High</small></div>
-      <div><h3>RGB distribution</h3><canvas id="rgbPlot" width="840" height="400" aria-label="RGB colour groups"></canvas><small>Larger dots cover more of the image. The ring marks the focal colour.</small></div>
-      <div><h3>Weighted luminance</h3><canvas id="weighted" width="840" height="400" aria-label="Luminance weighted by saliency"></canvas><small>Each pixel contributes according to its heatmap strength.</small></div>
+      <div><div class="chartHead"><h3>Original image</h3></div><canvas id="originalThumb" aria-label="Original image"></canvas></div>
+      <div><div class="chartHead"><h3>Heatmap</h3><select id="layer" aria-label="Heatmap factor"><option value="overall">Overall</option></select></div><canvas id="heatmap" aria-label="Heatmap of standout colours"></canvas><small class="key">Low <i></i> High</small><small id="mapNote"></small></div>
+      <div><div class="chartHead"><h3>RGB colour cloud</h3><button id="resetView">Reset view</button></div><canvas id="rgbPlot" width="840" height="400" aria-label="RGB colour groups"></canvas><small>Drag to rotate. Tap a dot to inspect it. The ring marks the selected colour.</small></div>
+      <div><div class="chartHead"><h3>Weighted luminance</h3></div><canvas id="weighted" width="840" height="400" aria-label="Luminance weighted by saliency"></canvas><small>Each pixel contributes according to its heatmap strength.</small></div>
       <div><h3>Colour distribution</h3><canvas id="plot" width="600" height="210" aria-label="OKLab distribution"></canvas><small>Green to red horizontally, blue to yellow vertically.</small></div>
       <div><h3>Lightness</h3><canvas id="hist" width="600" height="210" aria-label="Lightness histogram"></canvas><small>Visible pixel count, from dark to light.</small></div>
     </div>
@@ -95,5 +100,5 @@
   <strong></strong> <small>Ring marks the sample</small>
 </div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body></html>
