@@ -67,3 +67,13 @@ In Analysis choose Overall for the weighted heatmap, or one of six factors to se
 Drag the RGB cloud to rotate it and tap to inspect a nearby group. Tap either histogram or the OKLab plot to inspect values. Focus a chart and use the left and right arrow keys to step through its data. Chart selection does not change the extracted palette.
 
 **Run checks** compares the automatic winner with six variants of the sampled image. Two are resized, two are cropped symmetrically and two are JPEG compressed with the original alpha channel restored. The worker reuses the current slider, adaptive and margin settings. Each result lists its OKLab distance from the original winner. A match has distance below 0.055. The fraction of valid trials matching describes repeatability under these transformations, not accuracy. This is a test of the sample, which is at most 420 pixels on its longest side. A completed report is included under `stability` in the JSON export until the next extraction.
+
+## Personal learning
+
+Press **Teach Focal** to confirm the current shade, or tap the source image first to correct it. Only explicit submissions train the model. Each distinct sampled image can be submitted once. One-shade images have no alternative to learn from. Use **Analysis → Personal learning** to pause scoring and training, undo the last example, or clear all lessons without changing the base sliders.
+
+Each lesson compares the chosen group's six signals with the strongest alternative. A logistic function of the pre-update score margin gives stronger corrections more influence. Log multipliers decay by 2% per lesson and are bounded between −1 and 1 before exponentiation. They adjust the active fixed or adaptive weights before normalisation. Disabled factors stay off. This model learns general preferences for visual factors, so it cannot guarantee a particular HEX or memorise a particular subject.
+
+The personal and standard match rates compare each choice with both predictions **before** learning from that image. Standard means the same sliders and adaptive setting without personal adjustments. Matches require an OKLab distance below 0.055. These are feedback statistics and depend on which images you submit. Confirm correct picks as well as correcting misses. Recent rates compare the last ten lessons with up to ten preceding lessons.
+
+The browser stores the sampled image fingerprint, preferred HEX, two match flags and six update values per lesson in local storage. Images and filenames are not saved in feedback. The generated code includes the current multipliers for reproducibility. Stability checks use them too. Palette exports include the scores and predictions for the current image without the history.

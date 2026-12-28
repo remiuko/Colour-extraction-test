@@ -129,7 +129,7 @@ function adjust(base,multipliers){
   return Object.fromEntries(keys.map((k,i)=>[k,100*values[i]/total]));
 }
 
-export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults,adaptive=true}={}){
+export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults,adaptive=true,preference=null}={}){
   const margins=pageBounds(data,w,h);
   const rect=ignoreMargins&&margins?margins:{left:0,top:0,width:w,height:h};
   const bins=new Map(), map=new Array(w*h), mean=[0,0,0], hist=new Uint32Array(32);
@@ -313,7 +313,11 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
   const base=normalise(weights);
   const {profile,cues,multipliers}=composition(groups,area);
   const adjusted=adjust(base,multipliers);
-  const effective=adaptive?adjusted:base;
+  const standard=adaptive?adjusted:base;
+  const effective=preference?adjust(standard,keys.map(k=>{
+    const factor=preference[k];
+    return Number.isFinite(factor)?Math.max(Math.exp(-1),Math.min(Math.E,factor)):1;
+  })):standard;
   // Compare modes on the same sample without a second image pass.
   function winnerFor(values){
     let best,highest=-1;
@@ -325,6 +329,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     return hex(best.rgb);
   }
   const comparison={fixed:winnerFor(base),adaptive:winnerFor(adjusted)};
+  if(preference)comparison.personal=winnerFor(effective);
   for(const b of groups){
     b.points={};
     b.score=0;
@@ -412,10 +417,14 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
       x:(index%w+.5)/w,y:(Math.floor(index/w)+.5)/h});
   }
   const reason=winner.ribbon>.18?'band':winner.lift/winner.n>.055?'accent':'contrast';
-  return {signals:groups.map(b=>b.signals),regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
+  // A content fingerprint prevents repeated submissions after reloads.
+  let fingerprint=2166136261;
+  for(let i=0;i<data.length;i++)fingerprint=Math.imul(fingerprint^data[i],16777619);
+  const sampleId=w+'x'+h+'-'+(fingerprint>>>0).toString(16);
+  return {sampleId,signals:groups.map(b=>b.signals),regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
-export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults,adaptive=true}={}){
+export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults,adaptive=true,preference=null}={}){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   const scale=Math.min(1,420/Math.max(width,height));
   const canvas=document.createElement('canvas');
@@ -423,7 +432,7 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus
   canvas.height=Math.max(1,Math.round(height*scale));
   const ctx=canvas.getContext('2d');
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus,weights,adaptive});
+  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus,weights,adaptive,preference});
   result.palette=result.palette.slice(0,Math.max(1,Math.min(8,paletteSize)));
   return {...result,focalColor:result.palette[0].hex};
 }
@@ -431,3 +440,32 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus
 
 // Perceptual distance on the same scale as colour grouping.
 export const colourDistance=(a,b)=>distance(lab(a),lab(b));
+// Pairwise preference learning. A surprising choice gets a larger update.
+// Store log multipliers so a disabled factor cannot be turned on by feedback.
+export function learnChoice(result){
+  const {palette,regions,w,h,signals,decision}=result;
+  const pick=palette[0];
+  const id=regions[Math.floor(pick.y*h)*w+Math.floor(pick.x*w)]-1;
+  const rival=id===0?1:0;
+  if(!signals[rival])return null;
+  const difference=keys.map(k=>signals[id][k]-signals[rival][k]);
+  const margin=difference.reduce((sum,d,i)=>sum+d*decision.weights[keys[i]],0);
+  const rate=.65/(1+Math.exp(margin/9));
+  const matches=hex=>colourDistance(pick.rgb,hex.slice(1).match(/../g).map(s=>parseInt(s,16)))<.055;
+  const baseline=decision.comparison[decision.adaptive?'adaptive':'fixed'];
+  return {
+    id:result.sampleId,choice:pick.hex,baseline:matches(baseline),
+    personal:matches(decision.ranking[0].hex),
+    update:difference.map((d,i)=>decision.weights[keys[i]]>0?rate*d:0)
+  };
+}
+
+export function preferences(history){
+  const learned={};
+  keys.forEach((k,i)=>{
+    let value=0;
+    for(const entry of history)value=Math.max(-1,Math.min(1,value*.98+entry.update[i]));
+    learned[k]=Math.exp(value);
+  });
+  return learned;
+}

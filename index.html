@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -42,6 +42,7 @@
         </div>
       </article>
       <p id="explanation"></p>
+      <div class="teachBar"><button id="teach" class="primary">Teach Focal</button><small id="lesson" role="status"></small></div>
     </section>
   </div>
   <section class="palette">
@@ -54,6 +55,15 @@
   </div>
   <section id="analysis" role="tabpanel" aria-labelledby="analysisTab" hidden>
     <div class="row"><h2>Image analysis</h2><span id="caption"></span></div>
+    <div class="decision" id="learning">
+      <div class="chartHead"><h3>Personal learning</h3><label><input type="checkbox" id="personal" checked>Use my preferences</label></div>
+      <small>Tap the image to correct a colour or keep the automatic pick. Choose Teach Focal to record your preference once per image.</small>
+      <div id="stats"></div>
+      <small id="trend"></small>
+      <div id="influence"></div><small id="modelNote">Learned multipliers apply before the weights are scaled to 100 points. Switch preferences off to pause learning and use standard scoring.</small>
+      <small>Matches use the automatic prediction before each lesson, within 0.055 in OKLab. Include correct picks too for a fair comparison.</small>
+      <div class="teachBar"><button id="undoLesson">Undo last</button><button id="clearLessons">Clear learning</button><small id="saved"></small></div>
+    </div>
     <div class="decision">
       <div class="row"><h3>Decision weights</h3><button id="resetWeights">Reset</button></div>
       <div id="composition">
@@ -100,5 +110,5 @@
   <strong></strong> <small>Ring marks the sample</small>
 </div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body></html>

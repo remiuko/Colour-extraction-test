@@ -1,4 +1,4 @@
-import {analyse,colourDistance} from './focal_palette.js?v=8';
+import {analyse,colourDistance} from './focal_palette.js?v=9';
 
 self.onmessage=({data:{pixels,width,height,options,reference}})=>{
   try{

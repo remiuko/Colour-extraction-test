@@ -1,4 +1,4 @@
-import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=8';
+import {learnChoice,preferences,extractFocalColors,defaults,normalise} from './focal_palette.js?v=9';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -42,7 +42,7 @@ function view(showHeat){
 }
 function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
-  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights,adaptive:$('adaptive').checked});
+  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights,preference:activePreference(),adaptive:$('adaptive').checked});
   resetTrials();
   current={image,label,demo,focus};
   $('heading').textContent=focus?'Picked colour':'Focal colour';
@@ -89,6 +89,7 @@ function draw(image,label,demo=false,ignoreMargins=true,focus=null){
     if(t>0)pixels.data.set([20+315*t,24+216*t*t,85+125*Math.sin(Math.PI*t)-66*t,215],i*4);
   });
   ctx.putImageData(pixels,0,0);
+  showLearning();
   renderPalette();
   if(!$('analysis').hidden)charts();
 }
@@ -183,7 +184,7 @@ function renderPalette(){
     box.append(b);
   });
   $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Tap to copy HEX. Hold a swatch or press Space to see where the colour came from.';
-  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", adaptive: "+$('adaptive').checked+", weights: "+JSON.stringify(weights)+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
+  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", adaptive: "+$('adaptive').checked+", weights: "+JSON.stringify(weights)+", preference: "+JSON.stringify(activePreference())+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
 }
 const factors={
   flash:['Flash','A vivid local accent'],
@@ -192,6 +193,71 @@ const factors={
   band:['Band','A band of light between darker areas'],
   contrast:['Contrast','Contrast with nearby and overall tones'],
   colour:['Distinctness','Vividness and perceptual rarity']
+};
+const learningKey='focal-lessons-v1';
+let lessons=[],persistent=true;
+try{
+  const saved=JSON.parse(localStorage.getItem(learningKey));
+  if(Array.isArray(saved))lessons=saved.filter(item=>typeof item?.id==='string'&&
+    Array.isArray(item.update)&&item.update.length===6&&item.update.every(Number.isFinite));
+  $('personal').checked=localStorage.getItem('focal-personal')!=='off';
+}catch{persistent=false}
+function activePreference(){
+  return lessons.length&&$('personal').checked?preferences(lessons):null;
+}
+function saveLessons(next){
+  lessons=next;
+  try{
+    if(next.length)localStorage.setItem(learningKey,JSON.stringify(next));
+    else localStorage.removeItem(learningKey);
+    persistent=true;
+  }catch{persistent=false}
+  refreshScores();
+}
+function showLearning(){
+  const enabled=$('personal').checked;
+  const saved=lessons.find(item=>item.id===result.sampleId);
+  const single=result.signals.length<2;
+  $('teach').disabled=!!saved||!enabled||single;
+  $('teach').textContent=saved?'Recorded':'Teach Focal';
+  $('lesson').textContent=saved?'You chose '+saved.choice+'. Automatic pick now '+result.decision.ranking[0].hex+'.':
+    !enabled?'Learning is paused in Analysis.':single?'Only one shade to choose from.':
+    current.focus?'Save '+result.palette[0].hex+' as your choice.':'Confirm this colour or tap the image to correct it.';
+  const rate=(items,key)=>items.length?Math.round(100*items.filter(item=>item[key]).length/items.length)+'%':'—';
+  $('stats').replaceChildren();
+  for(const [label,value] of [['Images',lessons.length],['Standard match',rate(lessons,'baseline')],['Personal match',rate(lessons,'personal')]]){
+    const cell=document.createElement('div');
+    cell.innerHTML='<strong>'+value+'</strong><small>'+label+'</small>';
+    $('stats').append(cell);
+  }
+  $('trend').textContent=lessons.length?'Match rate over the last '+Math.min(10,lessons.length)+(lessons.length===1?' personal prediction was ':' personal predictions was ')+rate(lessons.slice(-10),'personal')+
+    (lessons.length>10?' · Previous '+Math.min(10,lessons.length-10)+' matched '+rate(lessons.slice(-20,-10),'personal'):'')+'.':'Teach your first image to start tracking matches.';
+  $('influence').replaceChildren();
+  $('modelNote').hidden=!lessons.length;
+  if(lessons.length){
+    for(const [key,value] of Object.entries(preferences(lessons))){
+      const chip=document.createElement('span');
+      chip.textContent=factors[key][0]+' ×'+value.toFixed(2);
+      $('influence').append(chip);
+    }
+  }
+  $('undoLesson').disabled=$('clearLessons').disabled=!lessons.length;
+  $('saved').textContent=persistent?'Feedback stays in this browser. Images are never saved.':'Browser storage unavailable. Changes are temporary.';
+}
+$('teach').onclick=()=>{
+  if($('teach').disabled)return;
+  const lesson=learnChoice(result);
+  if(!lesson)return;
+  saveLessons([...lessons,lesson]);
+  notify(persistent?'Learned from '+lesson.choice:'Learned for this session only');
+};
+$('personal').onchange=()=>{
+  try{localStorage.setItem('focal-personal',$('personal').checked?'on':'off')}catch{}
+  refreshScores();
+};
+$('undoLesson').onclick=()=>saveLessons(lessons.slice(0,-1));
+$('clearLessons').onclick=()=>{
+  if(confirm('Delete all saved choices and reset the personal model? Your slider settings will stay the same.'))saveLessons([]);
 };
 let weights={...defaults};
 try{
@@ -262,16 +328,16 @@ function showComposition({profile,base,weights:applied,comparison,adaptive}){
     factors[strongest][0]+' gains the most weight (+'+gain.toFixed(1)+' points).':'Your base weights apply.');
   const box=$('comparison');
   box.replaceChildren();
-  for(const mode of ['fixed','adaptive']){
+  for(const mode of Object.keys(comparison)){
     const badge=document.createElement('span');
-    const active=adaptive===(mode==='adaptive');
+    const active=mode===(comparison.personal?'personal':adaptive?'adaptive':'fixed');
     badge.classList.toggle('current',active);
-    badge.innerHTML='<i style="background:'+comparison[mode]+'"></i>'+(mode==='adaptive'?'Adaptive':'Fixed')+' '+comparison[mode];
+    badge.innerHTML='<i style="background:'+comparison[mode]+'"></i>'+({adaptive:'Adaptive',fixed:'Fixed',personal:'Personal'})[mode]+' '+comparison[mode];
     box.append(badge);
   }
   for(const [key,input] of Object.entries(sliders)){
     input.closest('.scoreRow').querySelector('small').textContent=factors[key][1]+
-      (adaptive?' · Applied '+applied[key].toFixed(1)+'%':'');
+      (adaptive||comparison.personal?' · Applied '+applied[key].toFixed(1)+'%':'');
   }
 }
 function showRanking(){
@@ -327,13 +393,13 @@ $('runTests').onclick=()=>{
   const base=document.createElement('canvas');
   base.width=result.w;base.height=result.h;
   base.getContext('2d').drawImage(current.image,0,0,base.width,base.height);
-  const options={weights,adaptive:result.decision.adaptive,ignoreMargins:$('trim').checked};
+  const options={weights,preference:activePreference(),adaptive:result.decision.adaptive,ignoreMargins:$('trim').checked};
   const original=result.decision.ranking[0].hex;
   const reference=original.slice(1).match(/../g).map(c=>parseInt(c,16));
   const tests=[['Resize 75%',.75],['Resize 50%',.5],['Crop 5% per edge',1,.05],
     ['Crop 10% per edge',1,.10],['JPEG 80%',1,0,.8],['JPEG 50%',1,0,.5]];
   const trials=[];
-  const job=worker=new Worker('./stability.js?v=8',{type:'module'});
+  const job=worker=new Worker('./stability.js?v=9',{type:'module'});
   $('runTests').textContent='Cancel';
   function stop(message){
     if(worker!==job)return;

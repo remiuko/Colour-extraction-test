@@ -167,3 +167,26 @@ for(const image of [portrait,battlefield,gradient,manual]){
     }
   }
 }
+
+// The pre-update prediction must be recorded even if training changes it.
+import {learnChoice,preferences} from './focal_palette.js';
+const correction=analyse(patch,100,100,{weights:custom,focus:{x:.8,y:.8}});
+const entry=learnChoice(correction);
+assert.equal(entry.personal,false);
+assert.equal(entry.baseline,false);
+assert.equal(learnChoice(auto).personal,true);
+assert.equal(entry.id,auto.sampleId);
+const learned=preferences([entry]);
+assert.ok(learned.coverage>1&&learned.flash<1);
+assert.equal(learned.glow,1);
+const personalised=analyse(patch,100,100,{weights:custom,preference:learned});
+assert.equal(personalised.decision.comparison.adaptive,'#F82914');
+assert.equal(personalised.decision.comparison.personal,'#BEBEBE');
+assert.equal(personalised.palette[0].hex,'#BEBEBE');
+assert.equal(personalised.decision.weights.glow,0);
+assert.equal(learnChoice(personalised).personal,true);
+assert.equal(learnChoice(personalised).baseline,false);
+assert.equal(learnChoice(scene(()=>grey)),null);
+const repeats=Array(100).fill(entry);
+assert.ok(preferences(repeats).coverage<=Math.E);
+assert.deepEqual(preferences(repeats.slice(0,1)),learned);
