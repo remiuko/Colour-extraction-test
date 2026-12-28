@@ -196,9 +196,9 @@ function showTheme(){
 $('sendTheme').onclick=()=>{
   try{
     localStorage.setItem('focal-theme-v1',JSON.stringify(theme.roles));
-    $('sendNote').innerHTML='Sent to this browser. In <a href="https://remiuko.github.io/Clean_tracker/" target="_blank" rel="noopener">Clean tracker</a>, select a Showcase image and open Palette and backgrounds → Focal palette to preview and apply.';
+    $('sendNote').innerHTML='Sent to this browser. In <a href="https://remiuko.github.io/Clean_tracker/" target="_blank" rel="noopener">Clean tracker</a>, select a Showcase image and open Palette and backgrounds → Import a Focal palette to preview and apply.';
   }catch{
-    $('sendNote').textContent='Storage unavailable. Export JSON and open it under Focal palette in the tracker.';
+    $('sendNote').textContent='Storage unavailable. Export JSON and open it under Import a Focal palette in the tracker.';
   }
 };
 function renderPalette(){
@@ -706,3 +706,25 @@ $('export').onclick=()=>{
 };
 $('demo').onclick=()=>{request++;draw(landscape(),'Alpine sunset',true)};
 $('demo').click();
+
+// The tracker sends one image to this tab over a short-lived, local channel.
+// Neither the URL nor persistent browser storage contains the image.
+const transfer=/^#showcase=([a-f0-9]{32})$/.exec(location.hash);
+if(transfer){
+  history.replaceState(null,'',location.pathname+location.search);
+  const channel=new BroadcastChannel('focal-'+transfer[1]);
+  const initial=request;
+  const timeout=setTimeout(()=>{
+    channel.close();
+    if(request===initial)notify('Transfer expired. Reopen the image from Showcase.');
+  },20000);
+  channel.onmessage=async({data})=>{
+    if(typeof data!=='string'||!/^data:image\/[\w.+-]+;base64,/i.test(data))return;
+    clearTimeout(timeout);channel.close();
+    try{
+      const blob=await (await fetch(data)).blob();
+      if(request===initial)await load(new File([blob],'Showcase image',{type:blob.type}));
+    }catch{notify('Could not open the Showcase image.')}
+  };
+  channel.postMessage('ready');
+}
