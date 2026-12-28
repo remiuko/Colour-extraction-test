@@ -126,3 +126,27 @@ assert.ok(battlefield.decision.ranking.some(c=>c.metrics.core>0));
 assert.equal(evaluate(only('coverage')).decision.ranking[0].hex,'#BEBEBE');
 const onWhite=scene((x,y)=>x<50&&y<50?red:[255,255,255]);
 assert.equal(onWhite.decision.ranking.find(c=>c.hex==='#F82914').metrics.halo,0);
+
+// Scene cues are independent of slider preferences and of manual picks.
+assert.equal(portrait.decision.profile,'accent');
+assert.ok(portrait.decision.weights.flash>defaults.flash);
+for(const {decision} of [battlefield,gradient]){
+  assert.equal(decision.profile,'band');
+  assert.ok(decision.weights.band>defaults.band);
+  assert.ok(decision.cues.glow>.5);
+}
+assert.equal(scene(x=>x<200?red:[0,85,240]).decision.profile,'fields');
+assert.equal(scene(x=>x<200?grey:[55,55,55]).decision.profile,'muted');
+assert.equal(scene((x,y)=>Math.hypot(x-200,y-150)<15?[255,255,255]:[20,20,20]).decision.profile,'glow');
+assert.equal(scene(()=>grey).decision.profile,'uniform');
+const custom={...only('none'),flash:10,coverage:12};
+const auto=evaluate(custom);
+const fixed=analyse(patch,100,100,{weights:custom,adaptive:false});
+assert.equal(auto.palette[0].hex,'#F82914');
+assert.equal(fixed.palette[0].hex,'#BEBEBE');
+assert.deepEqual(auto.decision.comparison,{adaptive:'#F82914',fixed:'#BEBEBE'});
+assert.deepEqual(fixed.decision.comparison,auto.decision.comparison);
+assert.deepEqual(fixed.decision.weights,normalise(custom));
+assert.deepEqual(auto.decision.base,fixed.decision.weights);
+assert.equal(auto.decision.weights.glow,0);
+assert.deepEqual(evaluate(custom,{x:.7,y:.7}).decision,auto.decision);

@@ -51,3 +51,11 @@ Under Analysis, expand **Inspect colour measurements** to compare the automatic 
 - `rarity` measures local colour scarcity in OKLab using a Gaussian kernel with bandwidth 0.085. Negative log base two of the nearby mass fraction is capped at six bits and scaled to 0–1. This adjusts Distinctness alongside hue frequency.
 
 These are relative signals, not probabilities. Previously saved slider values still apply.
+
+## Adaptive weights
+
+Adaptive scoring is on by default. Switch it off in Analysis or pass `adaptive: false` to use the fixed six-factor model. The switch is saved separately from your base sliders. Reset restores the slider defaults. The comparison always shows both automatic winners, even when a sample is picked by hand.
+
+Composition recognition uses measured image structure. Small intense or unusual accents favour Flash and Distinctness, concentrated light favours Glow, bright horizontal bands favour Band, broad connected colour fields favour Coverage, and muted scenes favour Contrast. Multiple cues can contribute together. A single shade or a scene with no strong cue uses the base weights. These heuristics do not identify objects or faces.
+
+Each cue above 0.18 gradually scales the base weights. Multipliers are bounded between 0.6 and 1.8 before normalising to 100 points. Zero weights remain disabled. The exported decision contains the leading profile, cue strengths, base weights, adjusted weights, applied weights and both automatic winners. Cue strengths are descriptive measurements, not probabilities.

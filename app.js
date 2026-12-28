@@ -1,4 +1,4 @@
-import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=6';
+import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=7';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -42,7 +42,7 @@ function view(showHeat){
 }
 function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
-  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights});
+  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights,adaptive:$('adaptive').checked});
   current={image,label,demo,focus};
   $('heading').textContent=focus?'Picked colour':'Focal colour';
   $('auto').hidden=!focus;
@@ -182,7 +182,7 @@ function renderPalette(){
     box.append(b);
   });
   $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Tap to copy HEX. Hold a swatch or press Space to see where the colour came from.';
-  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", weights: "+JSON.stringify(weights)+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
+  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", adaptive: "+$('adaptive').checked+", weights: "+JSON.stringify(weights)+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
 }
 const factors={
   flash:['Flash','A vivid local accent'],
@@ -194,6 +194,7 @@ const factors={
 };
 let weights={...defaults};
 try{
+  $('adaptive').checked=localStorage.getItem('focal-adaptive')!=='off';
   const saved=JSON.parse(localStorage.getItem('focal-weights'));
   if(Object.keys(defaults).every(k=>Number.isInteger(saved?.[k])&&saved[k]>=0&&saved[k]<=100)
     &&Object.keys(defaults).some(k=>saved[k]))weights=saved;
@@ -227,6 +228,13 @@ function applyWeights(){
   }
   weights=next;
   try{localStorage.setItem('focal-weights',JSON.stringify(weights))}catch{}
+  refreshScores();
+}
+$('adaptive').onchange=()=>{
+  try{localStorage.setItem('focal-adaptive',$('adaptive').checked?'on':'off')}catch{}
+  refreshScores();
+};
+function refreshScores(){
   const heatVisible=!$('overlay').hidden;
   draw(current.image,current.label,current.demo,$('trim').checked,current.focus);
   view(heatVisible);
@@ -235,7 +243,38 @@ $('resetWeights').onclick=()=>{
   for(const k in sliders)sliders[k].value=defaults[k];
   applyWeights();
 };
+const profiles={
+  band:['Horizontal light band','A broad strip of light crosses darker areas.'],
+  accent:['Compact accent','A small patch stands out through intensity or rarity.'],
+  glow:['Concentrated light','A bright core or coloured halo stands out from its surroundings.'],
+  fields:['Broad colour fields','Connected areas of colour fill much of the image.'],
+  muted:['Muted tones','Most of the image has little colour intensity.'],
+  uniform:['Single shade','The sampled area contains one colour group.'],
+  balanced:['Mixed composition','No single pattern is strong enough to change the weights.']
+};
+function showComposition({profile,base,weights:applied,comparison,adaptive}){
+  const [label,note]=profiles[profile];
+  $('profile').textContent=label;
+  const strongest=Object.keys(base).sort((a,b)=>(applied[b]-base[b])-(applied[a]-base[a]))[0];
+  const gain=applied[strongest]-base[strongest];
+  $('profileNote').textContent=note+' '+(gain>.05?
+    factors[strongest][0]+' gains the most weight (+'+gain.toFixed(1)+' points).':'Your base weights apply.');
+  const box=$('comparison');
+  box.replaceChildren();
+  for(const mode of ['fixed','adaptive']){
+    const badge=document.createElement('span');
+    const active=adaptive===(mode==='adaptive');
+    badge.classList.toggle('current',active);
+    badge.innerHTML='<i style="background:'+comparison[mode]+'"></i>'+(mode==='adaptive'?'Adaptive':'Fixed')+' '+comparison[mode];
+    box.append(badge);
+  }
+  for(const [key,input] of Object.entries(sliders)){
+    input.closest('.scoreRow').querySelector('small').textContent=factors[key][1]+
+      (adaptive?' · Applied '+applied[key].toFixed(1)+'%':'');
+  }
+}
 function showRanking(){
+  showComposition(result.decision);
   showWeights();
   const {ranking,changes}=result.decision;
   const cells=(row,format)=>{

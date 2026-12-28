@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -56,7 +56,12 @@
     <div class="row"><h2>Image analysis</h2><span id="caption"></span></div>
     <div class="decision">
       <div class="row"><h3>Decision weights</h3><button id="resetWeights">Reset</button></div>
-      <small>Adjust a slider to change its share of 100 points. Release to recalculate for this and future images on this device.</small>
+      <div id="composition">
+        <div class="row"><strong id="profile"></strong><label><input id="adaptive" type="checkbox" checked>Adaptive weights</label></div>
+        <small id="profileNote"></small>
+        <div id="comparison" aria-live="polite"></div>
+      </div>
+      <small>Sliders set your base weights. Release to recalculate and save on this device. A zero stays off in both modes.</small>
       <div id="scores">
         <div class="scoreRow" id="leaders"><strong>Automatic ranking</strong></div>
         <div id="factors"></div>
@@ -90,5 +95,5 @@
   <strong></strong> <small>Ring marks the sample</small>
 </div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body></html>

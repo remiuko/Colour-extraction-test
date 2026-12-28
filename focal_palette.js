@@ -88,7 +88,48 @@ function components(map,w,data){
   });
 }
 
-export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults}={}){
+// Measure structure independently of the user's sliders. Multiple cues can
+// coexist (for example a sunset band and a small luminous core).
+function composition(groups,area){
+  const cues={band:0,accent:0,glow:0,muted:0,fields:0};
+  let chroma=0;
+  for(const b of groups){
+    const share=b.n/area, s=b.signals;
+    chroma+=share*b.chroma;
+    cues.band=Math.max(cues.band,s.band);
+    cues.accent=Math.max(cues.accent,Math.max(s.flash,s.colour*b.metrics.rarity)*Math.max(0,1-share/.12));
+    cues.glow=Math.max(cues.glow,s.glow*Math.max(0,1-share/.20));
+    if(b.chroma>.045)cues.fields+=share*b.metrics.cluster;
+  }
+  if(groups.length===1)return {profile:'uniform',cues,multipliers:keys.map(()=>1)};
+  cues.muted=Math.max(0,1-chroma/.05)*(1-Math.max(cues.accent,cues.glow,cues.band));
+  cues.fields=Math.max(0,(cues.fields-.4)/.6)*(1-Math.max(cues.accent,cues.band,cues.glow));
+  const [primary,strength]=Object.entries(cues).sort((a,b)=>b[1]-a[1])[0];
+  // Each row follows the six slider keys. Bound the shift for mixed scenes.
+  const adjustments={
+    band:  [-.15, .10, .05, .65, .10, .00],
+    accent:[ .65,-.30, .15,-.20, .10, .25],
+    glow:  [ .10,-.15, .70, .00, .10, .00],
+    muted: [-.25, .15, .10,-.20, .70,-.25],
+    fields:[-.10, .65,-.20,-.10, .10, .30]
+  };
+  const multipliers=keys.map((_,i)=>{
+    let delta=0;
+    for(const [cue,value] of Object.entries(cues)){
+      delta+=adjustments[cue][i]*Math.max(0,(value-.18)/.82);
+    }
+    return 1+Math.max(-.4,Math.min(.8,delta));
+  });
+  return {profile:strength>.18?primary:'balanced',cues,multipliers};
+}
+
+function adjust(base,multipliers){
+  const values=keys.map((k,i)=>base[k]*multipliers[i]);
+  const total=values.reduce((a,b)=>a+b);
+  return Object.fromEntries(keys.map((k,i)=>[k,100*values[i]/total]));
+}
+
+export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults,adaptive=true}={}){
   const margins=pageBounds(data,w,h);
   const rect=ignoreMargins&&margins?margins:{left:0,top:0,width:w,height:h};
   const bins=new Map(), map=new Array(w*h), mean=[0,0,0], hist=new Uint32Array(32);
@@ -269,7 +310,21 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
       colour:salience*distinct*(.68+.32*b.v[0])*Math.min(1,4*chroma+2*chromatic)
     };
   }
-  const effective=normalise(weights);
+  const base=normalise(weights);
+  const {profile,cues,multipliers}=composition(groups,area);
+  const adjusted=adjust(base,multipliers);
+  const effective=adaptive?adjusted:base;
+  // Compare modes on the same sample without a second image pass.
+  function winnerFor(values){
+    let best,highest=-1;
+    for(const b of groups){
+      let score=0;
+      for(const k of keys)score+=values[k]*b.signals[k];
+      if(score>highest||score===highest&&b.n>best.n){highest=score;best=b}
+    }
+    return hex(best.rgb);
+  }
+  const comparison={fixed:winnerFor(base),adaptive:winnerFor(adjusted)};
   for(const b of groups){
     b.points={};
     b.score=0;
@@ -290,7 +345,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     });
     if(alternative!==top)changes.push({key,hex:hex(alternative.rgb)});
   }
-  const decision={weights:effective,changes,ranking:groups.slice(0,3).map(b=>({
+  const decision={adaptive,profile,cues,base,adjusted,comparison,weights:effective,changes,ranking:groups.slice(0,3).map(b=>({
     hex:hex(b.rgb),score:b.score,points:b.points,signals:b.signals,metrics:b.metrics
   }))};
   // Look for a concentrated source of light in or near the dominant band.
@@ -360,7 +415,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
   return {regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
-export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults}={}){
+export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults,adaptive=true}={}){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   const scale=Math.min(1,420/Math.max(width,height));
   const canvas=document.createElement('canvas');
@@ -368,7 +423,7 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus
   canvas.height=Math.max(1,Math.round(height*scale));
   const ctx=canvas.getContext('2d');
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus,weights});
+  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus,weights,adaptive});
   result.palette=result.palette.slice(0,Math.max(1,Math.min(8,paletteSize)));
   return {...result,focalColor:result.palette[0].hex};
 }
