@@ -190,3 +190,20 @@ assert.equal(learnChoice(scene(()=>grey)),null);
 const repeats=Array(100).fill(entry);
 assert.ok(preferences(repeats).coverage<=Math.E);
 assert.deepEqual(preferences(repeats.slice(0,1)),learned);
+
+import {makeTheme,contrast,ink} from './theme.js';
+assert.equal(contrast('#000000','#FFFFFF'),21);
+for(const samples of [portrait.palette,battlefield.palette,gradient.palette,manual.palette,
+  ...['#000000','#FFFFFF','#598BFF','#090E18','#242D42','#70D6FF','#808080','#13283A'].map(hex=>[{hex,share:100}])]){
+  const theme=makeTheme(samples);
+  assert.equal(theme.roles.primary,samples[0].hex);
+  assert.equal(new Set(Object.values(theme.roles)).size,5);
+  for(const [name,h] of Object.entries(theme.roles)){
+    assert.match(h,/^#[0-9A-F]{6}$/);
+    assert.ok(contrast(ink(h),h)>=4.5);
+    assert.equal(theme.generated.includes(name),!samples.some(s=>s.hex===h));
+  }
+  assert.ok(theme.contrast.text>=7);
+  assert.ok(theme.contrast.button>=4.5);
+  assert.ok(theme.contrast.control>=3);
+}

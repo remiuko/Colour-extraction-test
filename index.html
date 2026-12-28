@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -51,6 +51,16 @@
       <button id="export"><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Export JSON</button>
     </div>
     <div id="swatches"></div><p id="tip"></p>
+    <section id="theme">
+      <div class="chartHead"><h2>Tracker palette</h2><button class="primary" id="sendTheme">Send to tracker</button></div>
+      <p>Primary follows your pick. Generated shades fill gaps in the image palette.</p>
+      <div id="roles"></div>
+      <div class="themeGrid">
+        <div id="themePreview"><div><small>SHOWCASE</small><strong>My library</strong><span>Continue reading</span></div></div>
+        <div id="checks"><h3>Contrast checks</h3><div id="ratios"></div><small>WCAG AA requires 4.5:1 for normal text and 3:1 for control boundaries on solid colours.</small></div>
+      </div>
+      <p id="sendNote" role="status"></p>
+    </section>
   </section>
   </div>
   <section id="analysis" role="tabpanel" aria-labelledby="analysisTab" hidden>
@@ -110,5 +120,5 @@
   <strong></strong> <small>Ring marks the sample</small>
 </div>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body></html>

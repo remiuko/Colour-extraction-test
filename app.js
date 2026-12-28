@@ -1,4 +1,5 @@
-import {learnChoice,preferences,extractFocalColors,defaults,normalise} from './focal_palette.js?v=9';
+import {makeTheme,ink} from './theme.js?v=10';
+import {learnChoice,preferences,extractFocalColors,defaults,normalise} from './focal_palette.js?v=10';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -89,6 +90,7 @@ function draw(image,label,demo=false,ignoreMargins=true,focus=null){
     if(t>0)pixels.data.set([20+315*t,24+216*t*t,85+125*Math.sin(Math.PI*t)-66*t,215],i*4);
   });
   ctx.putImageData(pixels,0,0);
+  showTheme();
   showLearning();
   renderPalette();
   if(!$('analysis').hidden)charts();
@@ -169,6 +171,36 @@ function bindSwatch(button,item){
   button.onkeyup=e=>{if(e.code==='Space')endHold()};
   button.onblur=()=>{if(activeHold?.button===button)endHold()};
 }
+let theme;
+function showTheme(){
+  theme=makeTheme(result.palette);
+  const {roles,generated,label,contrast}=theme;
+  $('roles').replaceChildren();
+  for(const key of ['primary','secondary','accent','highlight','base']){
+    const h=roles[key],button=document.createElement('button');
+    button.style.background=h;button.style.color=ink(h);
+    button.innerHTML='<b>'+key+'</b>'+h+'<small>'+(generated.includes(key)?'Generated':'Sampled')+'</small>';
+    button.onclick=()=>copy(h);
+    $('roles').append(button);
+  }
+  for(const [k,h] of Object.entries({...roles,label}))$('themePreview').style.setProperty('--'+k,h);
+  $('ratios').replaceChildren();
+  for(const [name,value,threshold] of [['Highlight on Base',contrast.text,4.5],['Button label',contrast.button,4.5],['Accent on Base',contrast.control,3]]){
+    const row=document.createElement('div');
+    const grade=value<threshold?'Fail':threshold===4.5&&value>=7?'AAA':'AA';
+    row.innerHTML='<span>'+name+'</span><b>'+value.toFixed(2)+':1 · '+grade+'</b>';
+    $('ratios').append(row);
+  }
+  $('sendNote').textContent='';
+}
+$('sendTheme').onclick=()=>{
+  try{
+    localStorage.setItem('focal-theme-v1',JSON.stringify(theme.roles));
+    $('sendNote').innerHTML='Sent to this browser. In <a href="https://remiuko.github.io/Clean_tracker/" target="_blank" rel="noopener">Clean tracker</a>, select a Showcase image and open Palette and backgrounds → Focal palette to preview and apply.';
+  }catch{
+    $('sendNote').textContent='Storage unavailable. Export JSON and open it under Focal palette in the tracker.';
+  }
+};
 function renderPalette(){
   endHold();
   const n=Number($('count').value),palette=result.palette.slice(0,n);
@@ -399,7 +431,7 @@ $('runTests').onclick=()=>{
   const tests=[['Resize 75%',.75],['Resize 50%',.5],['Crop 5% per edge',1,.05],
     ['Crop 10% per edge',1,.10],['JPEG 80%',1,0,.8],['JPEG 50%',1,0,.5]];
   const trials=[];
-  const job=worker=new Worker('./stability.js?v=9',{type:'module'});
+  const job=worker=new Worker('./stability.js?v=10',{type:'module'});
   $('runTests').textContent='Cancel';
   function stop(message){
     if(worker!==job)return;
@@ -666,7 +698,7 @@ $('why').onclick=()=>selectTab(tabs[1]);
 $('copyCode').onclick=()=>copy($('code').textContent);
 $('export').onclick=()=>{
   const palette=result.palette.slice(0,Number($('count').value)).map(c=>({...c,name:name(hsv(c.rgb)),hsv:hsv(c.rgb)}));
-  const payload={source,stability:report,decision:result.decision,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
+  const payload={source,theme,stability:report,decision:result.decision,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
   const a=document.createElement('a');
   a.download='focal-palette.json';
   a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));

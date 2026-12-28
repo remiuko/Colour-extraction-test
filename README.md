@@ -77,3 +77,11 @@ Each lesson compares the chosen group's six signals with the strongest alternati
 The personal and standard match rates compare each choice with both predictions **before** learning from that image. Standard means the same sliders and adaptive setting without personal adjustments. Matches require an OKLab distance below 0.055. These are feedback statistics and depend on which images you submit. Confirm correct picks as well as correcting misses. Recent rates compare the last ten lessons with up to ten preceding lessons.
 
 The browser stores the sampled image fingerprint, preferred HEX, two match flags and six update values per lesson in local storage. Images and filenames are not saved in feedback. The generated code includes the current multipliers for reproducibility. Stability checks use them too. Palette exports include the scores and predictions for the current image without the history.
+
+## Tracker palette
+
+Focal keeps your chosen colour as Primary. It looks across the full set of up to eight extracted shades for a dark Base, a distinct Accent, a supporting Secondary and a light Highlight. If there are too few suitable choices, it generates extra tones. The five roles stay independent of the number of raw swatches shown. Tap a role to copy its HEX value.
+
+The preview measures WCAG contrast for Highlight on Base, the button label on Accent and the Accent boundary against Base. Real text over moving artwork or translucent surfaces can have different contrast. The JSON export includes the roles, generated role names, label and contrast ratios under `theme`.
+
+**Send to tracker** stages only the five colours in the current browser's local storage on the shared GitHub Pages origin. In [Clean tracker](https://remiuko.github.io/Clean_tracker/), select a Showcase image, open **Palette and backgrounds → Focal palette**, review the preview and choose **Apply to current image**. For another browser or device, use **Export JSON** and **Import JSON** in the same Focal panel. Applying replaces colour overrides for just that image. **Edit colour roles → Reset** returns to the image palette.

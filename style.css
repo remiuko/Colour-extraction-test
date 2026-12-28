@@ -168,3 +168,19 @@ button:disabled{opacity:.58;cursor:default}
 #influence span{font-size:13px;padding:6px 10px}
 #learning label{font-size:14px}
 @media(max-width:480px){#stats>div{padding:8px}#stats small{font-size:12px}}
+#theme{margin-top:26px;border-top:1px solid var(--line);padding-top:24px}
+#roles,.themeGrid{display:grid;gap:12px;margin-top:16px}
+#roles{grid-template-columns:repeat(auto-fit,minmax(122px,1fr))}
+#roles button{align-items:start;flex-direction:column;gap:4px;padding:14px;border:1px solid #0001;font:13px ui-monospace,monospace}
+#roles b{text-transform:capitalize;font:600 15px system-ui}
+#roles small,#themePreview small{color:inherit;font:12px system-ui}
+.themeGrid{grid-template-columns:1fr 1fr}
+#themePreview,#checks{padding:20px;border-radius:14px;border:1px solid var(--line);background:white}
+#themePreview{background:radial-gradient(ellipse at 90% 20%,var(--primary),transparent 65%),linear-gradient(130deg,var(--base),var(--secondary));display:flex;align-items:center}
+#themePreview>div{display:grid;gap:8px;background:var(--base);color:var(--highlight);padding:20px;border-radius:12px;min-width:58%}
+#themePreview small{letter-spacing:2px}
+#themePreview strong{font-size:22px}
+#themePreview span{padding:9px 14px;text-align:center;border-radius:8px;background:var(--accent);color:var(--label);font-weight:600;font-size:14px}
+#checks h3{margin:0}
+#ratios div{display:flex;justify-content:space-between;font-size:14px;gap:8px;margin:12px 0}
+@media(max-width:690px){.themeGrid{grid-template-columns:1fr}#roles{grid-template-columns:repeat(2,1fr)}}
