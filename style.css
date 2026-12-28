@@ -127,3 +127,12 @@ section#analysis{border:0;padding-top:0}
  .scoreRow label{grid-template-columns:82px 46px 1fr}
  .scoreRow small{margin:0 0 5px}
 }
+.swatch,.swatch *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.swatch.holding i{outline:2px solid var(--ink);outline-offset:3px}
+#peek{position:fixed;left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;background:white;padding:10px 10px 12px;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 48px #11132a36;text-align:center;width:max-content;max-width:96vw}
+#detail{position:relative;margin:0 auto 10px;background:#ddd}
+#sample{border-radius:7px}
+#detail i{position:absolute;width:24px;height:24px;transform:translate(-50%,-50%);border:3px solid white;border-radius:50%;box-shadow:0 0 0 1px #0009,inset 0 0 0 1px #0009,0 1px 6px #0006}
+#peek strong{font:600 14px ui-monospace,monospace}
+#peek strong:before{content:"";display:inline-block;background:var(--sample);width:16px;height:16px;border-radius:4px;vertical-align:middle;margin-right:7px;box-shadow:inset 0 0 0 1px #0002}
+#peek small{color:var(--muted);margin-left:6px}

@@ -30,6 +30,7 @@ for(const tone of [0,255]){
   assert.deepEqual(art.rect,{left:10,top:10,width:80,height:80});
   assert.equal(art.palette[0].hex,'#FD9415');
   assert.equal(art.heat[0],0);
+  assert.equal(art.regions[0],0);
   assert.equal(art.hist.reduce((a,b)=>a+b),6400);
   assert.ok(art.weighted[31]>0);
   assert.equal(analyse(page,100,100,{ignoreMargins:false}).rect.width,100);
@@ -95,3 +96,14 @@ assert.equal(manual.palette[0].hex,'#F82914');
 assert.equal(manual.decision.ranking[0].hex,'#BEBEBE');
 const close=evaluate({...only('none'),flash:50,coverage:8});
 assert.ok(close.decision.changes.some(c=>c.key==='flash'&&c.hex==='#BEBEBE'));
+
+// Preview masks follow the sampled region even when a manual pick reorders swatches.
+for(const image of [manual,battlefield,portrait,gradient]){
+  const counts=new Map();
+  for(const id of image.regions)counts.set(id,(counts.get(id)||0)+1);
+  for(const {x,y,share} of image.palette){
+    const id=image.regions[Math.floor(y*image.h)*image.w+Math.floor(x*image.w)];
+    assert.ok(id>0);
+    assert.ok(Math.abs(100*counts.get(id)/(image.w*image.h)-share)<1e-6);
+  }
+}

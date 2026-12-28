@@ -263,9 +263,14 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
     chosen.push(pick);
   }
   map.forEach((b,i)=>{heat[i]=Math.min(1,(winner.score?b.score/winner.score:b.n/winner.n)**1.6*(.9+.4*heat[i]))});
+  // Keep the sampled group membership for on-demand swatch previews.
+  // Zero is reserved for transparent pixels and excluded margins.
+  const regions=new Uint16Array(map.length);
+  groups.forEach((b,i)=>{b.region=i+1});
   const weighted=new Float64Array(32);
   map.forEach((b,i)=>{
     const p=i*4;
+    regions[i]=b.region;
     const luminance=.2126*linear[data[p]]+.7152*linear[data[p+1]]+.0722*linear[data[p+2]];
     weighted[Math.min(31,Math.floor(luminance*32))]+=heat[i]*data[p+3]/255;
   });
@@ -287,7 +292,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults
       x:(index%w+.5)/w,y:(Math.floor(index/w)+.5)/h});
   }
   const reason=winner.ribbon>.18?'band':winner.lift/winner.n>.055?'accent':'contrast';
-  return {decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
+  return {regions,decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
 export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults}={}){

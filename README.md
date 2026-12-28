@@ -2,7 +2,7 @@
 
 [Open the colour extractor](https://remiuko.github.io/Colour-extraction-test/)
 
-Upload, paste or drop an image to find a standout colour and a palette of up to eight distinct shades. Images stay in the browser. Select a swatch to copy its HEX value or export the palette as JSON.
+Upload, paste or drop an image to find a standout colour and a palette of up to eight distinct shades. Images stay in the browser. Tap a swatch to copy its HEX value or hold it to preview its source. The ring marks the sample and matching regions stay bright. With keyboard focus on a swatch, hold Space to preview or press Enter to copy.
 
 The extractor samples at most 420 pixels on the longest side, groups nearby OKLab shades and ranks them using chroma, local and global contrast, spatial support and coverage. The focal colour is a sample from the winning group. The most common colour is calculated separately. Coverage is an estimate weighted by opacity. Small details can disappear when downsampled, and visual emphasis is subjective.
 

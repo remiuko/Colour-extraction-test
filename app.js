@@ -1,4 +1,4 @@
-import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=4';
+import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=5';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -91,19 +91,97 @@ function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   renderPalette();
   if(!$('analysis').hidden)charts();
 }
+let activeHold;
+function endHold(){
+  if(!activeHold)return;
+  clearTimeout(activeHold.timer);
+  activeHold.button.classList.remove('holding');
+  $('peek').hidden=true;
+  activeHold=null;
+}
+window.addEventListener('blur',endHold);
+document.addEventListener('visibilitychange',endHold);
+window.addEventListener('scroll',endHold,{passive:true});
+function previewSwatch({hex,x,y},pressY){
+  const {w,h,regions}=result;
+  const region=regions[Math.floor(y*h)*w+Math.floor(x*w)];
+  const canvas=$('sample'),ctx=canvas.getContext('2d');
+  canvas.width=w;canvas.height=h;
+  ctx.drawImage($('photo'),0,0,w,h);
+  const mask=document.createElement('canvas');
+  mask.width=w;mask.height=h;
+  const layer=mask.getContext('2d'),pixels=layer.createImageData(w,h);
+  regions.forEach((id,i)=>{if(id!==region)pixels.data[i*4+3]=155});
+  layer.putImageData(pixels,0,0);
+  ctx.drawImage(mask,0,0);
+
+  // Use the open side of the screen so the finger never hides the sample.
+  const below=pressY<innerHeight/2;
+  const scale=Math.min(540/w,(innerWidth-50)/w,(Math.max(pressY,innerHeight-pressY)-108)/h,innerHeight*.55/h);
+  const peek=$('peek'),detail=$('detail');
+  detail.style.width=w*scale+'px';
+  detail.style.height=h*scale+'px';
+  Object.assign(detail.querySelector('i').style,{left:x*100+'%',top:y*100+'%'});
+  peek.style.top=below?'auto':'14px';
+  peek.style.bottom=below?'14px':'auto';
+  peek.style.setProperty('--sample',hex);
+  peek.querySelector('strong').textContent=hex;
+  peek.hidden=false;
+}
+function bindSwatch(button,item){
+  let skipClick=false;
+  button.setAttribute('aria-describedby','tip');
+  button.oncontextmenu=e=>e.preventDefault();
+  button.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    endHold();
+    skipClick=false;
+    button.setPointerCapture(e.pointerId);
+    const hold=activeHold={button,id:e.pointerId,x:e.clientX,y:e.clientY};
+    hold.timer=setTimeout(()=>{
+      skipClick=true;
+      button.classList.add('holding');
+      previewSwatch(item,hold.y);
+    },420);
+  };
+  button.onpointermove=e=>{
+    const hold=activeHold;
+    if(hold?.id===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>14){
+      skipClick=true;
+      endHold();
+    }
+  };
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{
+    if(activeHold?.id===e.pointerId)endHold();
+  };
+  button.onclick=e=>{if(!e.detail||!skipClick)copy(item.hex)};
+  button.onkeydown=e=>{
+    if(e.code!=='Space')return;
+    e.preventDefault();
+    if(e.repeat)return;
+    endHold();
+    activeHold={button};
+    button.classList.add('holding');
+    previewSwatch(item,button.getBoundingClientRect().top+button.offsetHeight/2);
+  };
+  button.onkeyup=e=>{if(e.code==='Space')endHold()};
+  button.onblur=()=>{if(activeHold?.button===button)endHold()};
+}
 function renderPalette(){
+  endHold();
   const n=Number($('count').value),palette=result.palette.slice(0,n);
   const box=$('swatches');
   box.replaceChildren();box.style.setProperty('--n',palette.length);
-  palette.forEach(({hex,share,role:key})=>{
+  palette.forEach(item=>{
+    const {hex,share,role:key}=item;
     const b=document.createElement('button');
-    b.className='swatch';b.title='Copy '+hex;
+    b.className='swatch';
     const role=({focal:'Focal',picked:'Picked',automatic:'Auto',highlight:'Highlight'})[key]||(hex===result.common.hex?'Most common':'');
     b.innerHTML='<i style="background:'+hex+'"></i><span>'+hex+copyIcon+'</span><small>'+(role?role+' · ':'')+percent(share)+'</small>';
-    b.onclick=()=>copy(hex);
+    bindSwatch(b,item);
     box.append(b);
   });
-  $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Select a swatch to copy its HEX value.';
+  $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Tap to copy HEX. Hold a swatch or press Space to see where the colour came from.';
   $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", weights: "+JSON.stringify(weights)+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
 }
 const factors={
