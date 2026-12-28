@@ -43,7 +43,15 @@ function pageBounds(data,w,h){
   return {left,top,width,height};
 }
 
-export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
+export const defaults=Object.freeze({flash:23,coverage:12,glow:16,band:23,contrast:11,colour:15});
+const keys=Object.keys(defaults);
+export function normalise(weights){
+  const values=keys.map(k=>Number.isFinite(weights?.[k])?Math.max(0,Math.min(100,weights[k])):defaults[k]);
+  const total=values.reduce((a,b)=>a+b,0);
+  return Object.fromEntries(keys.map((k,i)=>[k,total?100*values[i]/total:defaults[k]]));
+}
+
+export function analyse(data,w,h,{ignoreMargins=true,focus=null,weights=defaults}={}){
   const margins=pageBounds(data,w,h);
   const rect=ignoreMargins&&margins?margins:{left:0,top:0,width:w,height:h};
   const bins=new Map(), map=new Array(w*h), mean=[0,0,0], hist=new Uint32Array(32);
@@ -90,7 +98,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
     b.chroma=Math.hypot(b.v[1],b.v[2]);
     b.hue=Math.atan2(b.v[2],b.v[1]);
     b.tiles=new Uint16Array(rows*cols);
-    b.lift=0;
+    b.lift=0;b.radiance=0;
   }
   map.forEach((b,i)=>{
     const row=Math.floor((Math.floor(i/w)-rect.top)*rows/rect.height);
@@ -130,6 +138,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
   map.forEach((b,i)=>{
     const x=i%w,y=Math.floor(i/w),alpha=data[4*i+3]/255;
     let near=0,similar=0,contrast=0,n=0,lights=0,colourLift=0;
+    let surroundings=0;
     for(const d of [1,span]){
       for(const [u,v] of [[x-d,y],[x+d,y],[x,y-d],[x,y+d]]){
         if(u<0||u>=w||v<0||v>=h)continue;
@@ -138,7 +147,7 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
         const delta=distance(b.v,other.v);
         if(d===1){near++;if(delta<.09)similar++}
         else{
-          contrast+=delta;n++;
+          contrast+=delta;n++;surroundings+=other.v[0];
           if(other.v[0]>.95)lights++;
           colourLift+=Math.max(0,b.chroma-other.chroma);
         }
@@ -150,6 +159,10 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
     b.local+=local*alpha;
     // A coloured halo next to a luminous core can be much thinner than the sky.
     const glow=n?lights/n:0;
+    // Combine a bright centre against dimmer surroundings with the
+    // response of nearby coloured pixels to that centre.
+    const lift=n?Math.max(0,b.v[0]-surroundings/n):0;
+    b.radiance+=alpha*Math.min(1,Math.max(0,(b.v[0]-.66)/.29))*Math.min(1,lift/.24);
     b.glow+=glow*alpha;
     const band=b.ribbon?b.ribbon*Math.max(0,1-Math.abs(y-b.bandY)*rows/rect.height):0;
     heat[i]=local+glow+band;
@@ -179,12 +192,42 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
     const vertical=Math.min(b.y-rect.top,rect.top+rect.height-b.y)/rect.height;
     const interior=.75+.25*Math.min(1,Math.min(edge,vertical)*5);
     const distinct=1-.67*Math.min(1,family/area);
-    const brightness=.68+.46*b.v[0]+Math.min(.7,2.4*b.glow/b.n);
-    b.score=(.015+distinct*brightness*(1.75*chroma+1.15*chromatic)+.16*contrast+.22*b.local/b.n
-        +.52*concentrated+.95*b.ribbon)*interior
-      *(.001+.999*Math.sqrt(b.support/b.n))*evidence*(1-.55*b.n/area);
+    const reliability=Math.sqrt(b.support/b.n)*evidence;
+    const salience=reliability*interior*(1-.55*b.n/area);
+    const halo=Math.min(1,4*b.glow/b.n)*Math.min(1,chroma/.09);
+    b.signals={
+      flash:salience*concentrated,
+      coverage:Math.sqrt(b.n/area),
+      glow:salience*Math.max(halo,b.radiance/b.n),
+      band:reliability*b.ribbon,
+      contrast:salience*Math.min(1,contrast*.8+1.1*b.local/b.n),
+      colour:salience*distinct*(.68+.32*b.v[0])*Math.min(1,4*chroma+2*chromatic)
+    };
   }
-  groups.sort((a,b)=>b.score-a.score);
+  const effective=normalise(weights);
+  for(const b of groups){
+    b.points={};
+    b.score=0;
+    for(const k of keys){
+      b.points[k]=effective[k]*b.signals[k];
+      b.score+=b.points[k];
+    }
+  }
+  groups.sort((a,b)=>b.score-a.score||b.n-a.n);
+  const top=groups[0];
+  // Leave one factor out. Renormalisation cannot change the remaining order.
+  const changes=[];
+  for(const key of keys){
+    if(!effective[key]||effective[key]===100)continue;
+    const alternative=groups.reduce((a,b)=>{
+      const gap=(b.score-b.points[key])-(a.score-a.points[key]);
+      return gap>1e-9||Math.abs(gap)<1e-9&&b.n>a.n?b:a;
+    });
+    if(alternative!==top)changes.push({key,hex:hex(alternative.rgb)});
+  }
+  const decision={weights:effective,changes,ranking:groups.slice(0,3).map(b=>({
+    hex:hex(b.rgb),score:b.score,points:b.points,signals:b.signals
+  }))};
   // Look for a concentrated source of light in or near the dominant band.
   // Check a small neighbourhood so isolated white flecks cannot take this spot.
   const winner=groups[0], chosen=[winner];
@@ -213,13 +256,13 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
       const delta=Math.min(...chosen.map(c=>distance(b.v,c.v)));
       if(delta<.085)continue;
       const repeats=chosen.some(c=>c.chroma>.05&&b.chroma>.05&&Math.cos(b.hue-c.hue)>.72);
-      const merit=delta**.65*(b.n/area)**.22*(.12+b.score)*(repeats ? .35 : 1);
+      const merit=delta**.65*(b.n/area)**.22*(3+b.score)*(repeats ? .35 : 1);
       if(merit>highest){pick=b;highest=merit}
     }
     if(!pick)break;
     chosen.push(pick);
   }
-  map.forEach((b,i)=>{heat[i]=Math.min(1,(b.score/winner.score)**1.6*(.9+.4*heat[i]))});
+  map.forEach((b,i)=>{heat[i]=Math.min(1,(winner.score?b.score/winner.score:b.n/winner.n)**1.6*(.9+.4*heat[i]))});
   const weighted=new Float64Array(32);
   map.forEach((b,i)=>{
     const p=i*4;
@@ -244,10 +287,10 @@ export function analyse(data,w,h,{ignoreMargins=true,focus=null}={}){
       x:(index%w+.5)/w,y:(Math.floor(index/w)+.5)/h});
   }
   const reason=winner.ribbon>.18?'band':winner.lift/winner.n>.055?'accent':'contrast';
-  return {palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
+  return {decision,palette,reason,heat,hist,weighted,w,h,margins,rect,common:{hex:hex(common.rgb),share:100*common.n/area},points:groups.slice(0,1500).map(b=>[b.v[1],b.v[2],hex(b.rgb),b.n/area])};
 }
 
-export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null}={}){
+export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus=null,weights=defaults}={}){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   const scale=Math.min(1,420/Math.max(width,height));
   const canvas=document.createElement('canvas');
@@ -255,7 +298,7 @@ export function extractFocalColors(image,{paletteSize=5,ignoreMargins=true,focus
   canvas.height=Math.max(1,Math.round(height*scale));
   const ctx=canvas.getContext('2d');
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus});
+  const result=analyse(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{ignoreMargins,focus,weights});
   result.palette=result.palette.slice(0,Math.max(1,Math.min(8,paletteSize)));
   return {...result,focalColor:result.palette[0].hex};
 }

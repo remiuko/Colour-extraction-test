@@ -32,3 +32,11 @@ Focal automatically excludes likely black or white page frames when all four edg
 The automatic ranking considers both small, vivid details and bands of related shades spanning the scene between darker areas. A concentrated light near a winning band can take the second palette slot as a highlight. This is a visual heuristic and can miss the subject you had in mind.
 
 Tap the source image or use the arrow keys to pick a sample and choose **Reset to auto** to undo it. Pass `focus: {x: 0.5, y: 0.5}` to the module to sample near the centre. The nearest visible analysis pixel becomes the first swatch. The saliency heatmap stays automatic.
+
+## Decision weights
+
+Analysis shows the automatic top three and the point contribution of each signal. The defaults are heuristic starting values. Flash (23) measures local chroma lift, Coverage (12) uses the square root of visible area, Glow (16) measures a luminous core or proximity to bright surroundings, Band (23) measures the horizontal extent of a lighter hue family between darker fields, Contrast (11) combines local OKLab distance and global lightness contrast, and Distinctness (15) rewards vivid colours outside common hue families. Spatial coherence and sample support damp isolated noise.
+
+Pass `weights: {flash:23, coverage:12, glow:16, band:23, contrast:11, colour:15}` to customise. Each value ranges from 0 to 100. Missing keys use defaults. The module normalises the total to 100 and falls back to defaults for all zeros. Equal scores favour greater coverage. The browser saves relative weights locally.
+
+The exported `decision` includes effective weights, automatic ranking with raw signals and points, and winner changes when each active factor is removed in turn. This sensitivity check compares all candidates. It measures dependence on individual factors, not prediction accuracy. Palette order after the winner favours highlights and diversity and can differ from the ranking.

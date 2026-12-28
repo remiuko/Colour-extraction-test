@@ -1,4 +1,4 @@
-import {extractFocalColors} from './focal_palette.js?v=3';
+import {extractFocalColors,defaults,normalise} from './focal_palette.js?v=4';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
@@ -42,7 +42,7 @@ function view(showHeat){
 }
 function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
-  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus});
+  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins,focus,weights});
   current={image,label,demo,focus};
   $('heading').textContent=focus?'Picked colour':'Focal colour';
   $('auto').hidden=!focus;
@@ -76,10 +76,10 @@ function draw(image,label,demo=false,ignoreMargins=true,focus=null){
   }
   $('share').textContent=percent(share);
   $('common').innerHTML='<i style="background:'+common.hex+'"></i>'+common.hex+' · '+percent(common.share);
-  $('explanation').textContent=share>99.999?'The visible image contains one colour group.':common.hex===hex?
-    'The most common colour also stands out the most.':(s<8?'Lightness contrast makes this shade stand out.':'Colour intensity and contrast make this patch stand out against its surroundings.');
-  if(result.reason==='band')$('explanation').textContent='This colour forms a broad band of light between darker areas.';
-  if(result.reason==='accent')$('explanation').textContent='This patch is more vivid than the colours around it.';
+  const best=result.decision.ranking[0];
+  const lead=Object.keys(defaults).sort((a,b)=>best.points[b]-best.points[a])[0];
+  $('explanation').textContent=share>99.999?'The visible image contains one colour group.':
+    best.score?factors[lead][1]+' contributes the most to this score.':'No active factor separated the colours. Showing the most common shade.';
   if(focus)$('explanation').textContent='You picked this sample. Coverage includes similar shades across the analysed area.';
   const overlay=$('overlay');
   overlay.width=result.w;overlay.height=result.h;
@@ -104,9 +104,82 @@ function renderPalette(){
     box.append(b);
   });
   $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Select a swatch to copy its HEX value.';
-  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
+  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+", weights: "+JSON.stringify(weights)+(current.focus?", focus: "+JSON.stringify(current.focus):"")+" });";
+}
+const factors={
+  flash:['Flash','A vivid local accent'],
+  coverage:['Coverage','The area covered by this shade'],
+  glow:['Glow','A bright core or its coloured halo'],
+  band:['Band','A band of light between darker areas'],
+  contrast:['Contrast','Contrast with nearby and overall tones'],
+  colour:['Distinctness','Colour intensity relative to other hues']
+};
+let weights={...defaults};
+try{
+  const saved=JSON.parse(localStorage.getItem('focal-weights'));
+  if(Object.keys(defaults).every(k=>Number.isInteger(saved?.[k])&&saved[k]>=0&&saved[k]<=100)
+    &&Object.keys(defaults).some(k=>saved[k]))weights=saved;
+}catch{}
+const sliders={};
+for(const [key,[label,description]] of Object.entries(factors)){
+  const row=document.createElement('div');
+  row.className='scoreRow';
+  row.innerHTML='<div><label>'+label+'<output></output><input type="range" min="0" max="100" aria-label="'+label+'"></label><small>'+description+'</small></div>';
+  $('factors').append(row);
+  const input=sliders[key]=row.querySelector('input');
+  input.value=weights[key];
+  input.oninput=showWeights;
+  input.onchange=applyWeights;
+}
+function readSliders(){
+  return Object.fromEntries(Object.entries(sliders).map(([k,input])=>[k,Number(input.value)]));
+}
+function showWeights(){
+  for(const [k,value] of Object.entries(normalise(readSliders()))){
+    sliders[k].previousElementSibling.textContent=value.toFixed(1)+'%';
+  }
+}
+function applyWeights(){
+  const next=readSliders();
+  if(!Object.values(next).some(Boolean)){
+    notify('Keep at least one factor active.');
+    for(const k in sliders)sliders[k].value=weights[k];
+    showWeights();
+    return;
+  }
+  weights=next;
+  try{localStorage.setItem('focal-weights',JSON.stringify(weights))}catch{}
+  const heatVisible=!$('overlay').hidden;
+  draw(current.image,current.label,current.demo,$('trim').checked,current.focus);
+  view(heatVisible);
+}
+$('resetWeights').onclick=()=>{
+  for(const k in sliders)sliders[k].value=defaults[k];
+  applyWeights();
+};
+function showRanking(){
+  showWeights();
+  const {ranking,changes}=result.decision;
+  const cells=(row,format)=>{
+    while(row.children.length>1)row.lastChild.remove();
+    for(const item of ranking){
+      const cell=document.createElement('span');
+      cell.innerHTML=format(item);
+      row.append(cell);
+    }
+  };
+  $('scores').style.setProperty('--count',ranking.length);
+  cells($('leaders'),item=>'<i style="background:'+item.hex+'"></i>'+item.hex);
+  cells($('totals'),item=>item.score.toFixed(2));
+  for(const k in sliders)cells(sliders[k].closest('.scoreRow'),item=>item.points[k].toFixed(2));
+  const message=changes.map(({key,hex})=>'Without '+factors[key][0]+', '+hex+' leads.').join(' ');
+  const gap=ranking.length>1?ranking[0].score-ranking[1].score:0;
+  $('sensitivity').textContent=ranking.length===1?'Only one colour group detected.':
+    (gap<.005?'Virtual tie.':ranking[0].hex+' leads by '+gap.toFixed(2)+' points.')+' '+
+    (message||(Object.values(weights).filter(Boolean).length>1?'Removing any one factor leaves the winner unchanged.':'One factor is active.'));
 }
 function charts(){
+  showRanking();
   for(const id of ['originalThumb','heatmap']){
     const c=$(id);
     c.width=result.w;c.height=result.h;
@@ -229,7 +302,7 @@ $('why').onclick=()=>selectTab(tabs[1]);
 $('copyCode').onclick=()=>copy($('code').textContent);
 $('export').onclick=()=>{
   const palette=result.palette.slice(0,Number($('count').value)).map(c=>({...c,name:name(hsv(c.rgb)),hsv:hsv(c.rgb)}));
-  const payload={source,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
+  const payload={source,decision:result.decision,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
   const a=document.createElement('a');
   a.download='focal-palette.json';
   a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));

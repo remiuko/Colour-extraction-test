@@ -72,3 +72,26 @@ assert.equal(gradient.reason,'band');
 assert.equal(gradient.palette[0].hex,'#EB9DD0');
 assert.equal(gradient.palette[1].role,'highlight');
 assert.equal(gradient.palette[1].hex,'#FFFBF2');
+
+import {defaults,normalise} from './focal_palette.js';
+const only=key=>Object.fromEntries(Object.keys(defaults).map(k=>[k,k===key?100:0]));
+assert.deepEqual(normalise(only('none')),defaults);
+assert.deepEqual(normalise({glow:NaN}),defaults);
+for(const {decision} of [portrait,battlefield,gradient]){
+  assert.equal(Object.values(decision.weights).reduce((a,b)=>a+b),100);
+  for(const item of decision.ranking){
+    assert.equal(Object.values(item.points).reduce((a,b)=>a+b),item.score);
+    assert.ok(Object.values(item.signals).every(n=>n>=0&&n<=1));
+  }
+}
+const patch=new Uint8ClampedArray(40000);
+for(let i=0;i<10000;i++)patch.set(i%100<10&&i<1000?[248,41,20,255]:[190,190,190,255],4*i);
+const evaluate=(weights,focus)=>analyse(patch,100,100,{weights,focus});
+assert.equal(evaluate(only('flash')).palette[0].hex,'#F82914');
+assert.equal(evaluate(only('coverage')).palette[0].hex,'#BEBEBE');
+assert.ok(evaluate(only('glow')).heat.every(Number.isFinite));
+const manual=evaluate(only('coverage'),{x:.04,y:.04});
+assert.equal(manual.palette[0].hex,'#F82914');
+assert.equal(manual.decision.ranking[0].hex,'#BEBEBE');
+const close=evaluate({...only('none'),flash:50,coverage:8});
+assert.ok(close.decision.changes.some(c=>c.key==='flash'&&c.hex==='#BEBEBE'));
