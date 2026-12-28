@@ -20,3 +20,9 @@ const { focalColor, palette, common } = extractFocalColors(image, { paletteSize:
 ```
 
 Each swatch includes HEX, RGB, percentage share and normalised marker coordinates. The dashboard export adds HSV and approximate names. The previous demo's confidence estimate has been removed because it was uncalibrated.
+
+## Analysis tab
+
+Compare the source and saliency heatmap, RGB groups, saliency-weighted linear luminance, OKLab colour distribution and unweighted perceptual lightness. The plots update with the current image and margin setting.
+
+Focal automatically excludes likely black or white page frames when all four edges surround a filled rectangle. Use **Exclude page margins** to compare with the full page, or pass `ignoreMargins: false` to the module. Exported coordinates remain relative to the full image. The JSON field `analysisArea` describes the selected rectangle in sampled pixels.

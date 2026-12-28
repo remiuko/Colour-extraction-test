@@ -1,8 +1,8 @@
-import {extractFocalColors} from './focal_palette.js';
+import {extractFocalColors} from './focal_palette.js?v=2';
 import {landscape} from './sample.js';
 const $=id=>document.getElementById(id);
 const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>';
-let result,source,timer,request=0;
+let result,source,timer,current,request=0;
 function notify(message){
   clearTimeout(timer);
   $('toast').textContent=message;
@@ -38,14 +38,22 @@ function view(showHeat){
   $('heat').setAttribute('aria-pressed',showHeat);
   $('help').textContent=showHeat?'Yellow marks the strongest candidates. Dark blue marks the weakest.':'Drop or paste an image anywhere to try your own.';
 }
-function draw(image,label,demo=false){
+function draw(image,label,demo=false,ignoreMargins=true){
   const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
-  const next=extractFocalColors(image,{paletteSize:8});
+  const next=extractFocalColors(image,{paletteSize:8,ignoreMargins});
+  current={image,label,demo};
+  $('trim').checked=ignoreMargins;
+  $('marginOption').hidden=!next.margins;
+  const {left,top,width,height}=next.rect;
+  $('bounds').hidden=!next.margins||!ignoreMargins;
+  Object.assign($('bounds').style,{left:left/next.w*100+'%',top:top/next.h*100+'%',
+    width:width/next.w*100+'%',height:height/next.h*100+'%'});
   const photo=$('photo'),scale=Math.min(1,2000/Math.max(w,h));
   photo.width=Math.max(1,Math.round(w*scale));photo.height=Math.max(1,Math.round(h*scale));
   photo.getContext('2d').drawImage(image,0,0,photo.width,photo.height);
   result=next;source=label;
   $('source').textContent=label+' · '+w+' × '+h;
+  $('caption').textContent=$('source').textContent;
   photo.setAttribute('aria-label',label);
   $('demo').hidden=demo;
   fit();view(false);
@@ -74,7 +82,7 @@ function draw(image,label,demo=false){
   });
   ctx.putImageData(pixels,0,0);
   renderPalette();
-  if($('analysis').open)charts();
+  if(!$('analysis').hidden)charts();
 }
 function renderPalette(){
   const n=Number($('count').value),palette=result.palette.slice(0,n);
@@ -89,9 +97,51 @@ function renderPalette(){
     box.append(b);
   });
   $('tip').textContent=(palette.length<n?'Only '+palette.length+' distinct colour'+(palette.length===1?'':'s')+' found. ':'')+'Select a swatch to copy its HEX value.';
-  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+" });";
+  $('code').textContent="import { extractFocalColors } from './focal_palette.js';\nconst { focalColor, palette } = extractFocalColors(image, { paletteSize: "+n+", ignoreMargins: "+$('trim').checked+" });";
 }
 function charts(){
+  for(const id of ['originalThumb','heatmap']){
+    const c=$(id);
+    c.width=result.w;c.height=result.h;
+    const ctx=c.getContext('2d');
+    ctx.drawImage($('photo'),0,0,c.width,c.height);
+    if(id==='heatmap'){
+      ctx.drawImage($('overlay'),0,0);
+      const {left,top,width,height}=result.rect;
+      ctx.fillStyle='#192238cc';
+      ctx.rect(0,0,c.width,c.height);
+      ctx.rect(left,top,width,height);
+      ctx.fill('evenodd');
+    }
+  }
+  const rgb=$('rgbPlot').getContext('2d'),weighted=$('weighted').getContext('2d');
+  for(const ctx of [rgb,weighted]){
+    ctx.clearRect(0,0,840,400);
+    ctx.font='23px sans-serif';
+    ctx.fillStyle='#565966';
+  }
+  // Oblique RGB projection with black at the origin.
+  const project=([r,g,b])=>[120+2*r+.55*b,350-.8*g-.37*b];
+  for(const [label,values] of [['R',[255,0,0]],['G',[0,255,0]],['B',[0,0,255]]]){
+    const [x,y]=project(values);
+    rgb.beginPath();rgb.moveTo(120,350);rgb.lineTo(x,y);
+    rgb.strokeStyle='#a9afbd';rgb.lineWidth=2;rgb.stroke();
+    rgb.fillStyle='#535866';rgb.fillText(label,x-30,y+6);
+  }
+  for(const [,,colour,share] of [...result.points].reverse()){
+    const [x,y]=project(colour.slice(1).match(/../g).map(v=>parseInt(v,16)));
+    rgb.fillStyle=colour;
+    rgb.beginPath();rgb.arc(x,y,5+50*Math.sqrt(share),0,Math.PI*2);
+    rgb.fill();rgb.strokeStyle='#191b2233';rgb.stroke();
+  }
+  rgb.beginPath();
+  rgb.arc(...project(result.palette[0].rgb),10+50*Math.sqrt(result.palette[0].share/100),0,Math.PI*2);
+  rgb.strokeStyle='white';rgb.lineWidth=8;rgb.stroke();
+  rgb.strokeStyle='#191b22';rgb.lineWidth=3;rgb.stroke();
+  weighted.fillText('Dark',25,380);weighted.fillText('Light',757,380);
+  const peak=Math.max(...result.weighted);
+  weighted.fillStyle='#5146db';
+  result.weighted.forEach((v,i)=>weighted.fillRect(24+i*25,342,21,-315*v/peak));
   const plot=$('plot').getContext('2d'),hist=$('hist').getContext('2d');
   for(const ctx of [plot,hist])ctx.clearRect(0,0,600,210);
   for(const [a,b,colour,share] of result.points){
@@ -124,12 +174,36 @@ $('original').onclick=()=>view(false);
 $('heat').onclick=()=>view(true);
 $('marker').onchange=e=>$('pin').hidden=!e.target.checked;
 $('count').onchange=renderPalette;
-$('analysis').ontoggle=()=>{if($('analysis').open)charts()};
-$('why').onclick=()=>{$('analysis').open=true;$('analysis').scrollIntoView()};
+$('trim').onchange=()=>{
+  const heat=!$('overlay').hidden;
+  draw(current.image,current.label,current.demo,$('trim').checked);
+  view(heat);
+};
+const tabs=[$('paletteTab'),$('analysisTab')];
+function selectTab(tab){
+  for(const item of tabs){
+    const active=item===tab;
+    item.setAttribute('aria-selected',active);
+    item.tabIndex=active?0:-1;
+    $(item.getAttribute('aria-controls')).hidden=!active;
+  }
+  if(tab===tabs[1])charts();
+  else fit();
+  tab.focus();
+}
+for(const tab of tabs){
+  tab.onclick=()=>selectTab(tab);
+  tab.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    selectTab(e.key==='Home'?tabs[0]:e.key==='End'?tabs[1]:tabs.find(t=>t!==tab));
+  };
+}
+$('why').onclick=()=>selectTab(tabs[1]);
 $('copyCode').onclick=()=>copy($('code').textContent);
 $('export').onclick=()=>{
   const palette=result.palette.slice(0,Number($('count').value)).map((c,i)=>({...c,name:name(hsv(c.rgb)),role:i?'supporting':'focal',hsv:hsv(c.rgb)}));
-  const payload={source,focalColor:result.focalColor,mostCommon:result.common,palette};
+  const payload={source,analysisArea:{...result.rect,sampleWidth:result.w,sampleHeight:result.h},focalColor:result.focalColor,mostCommon:result.common,palette};
   const a=document.createElement('a');
   a.download='focal-palette.json';
   a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));

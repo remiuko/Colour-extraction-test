@@ -47,7 +47,7 @@ article{display:flex;flex-direction:column;background:white;box-shadow:0 0 0 1px
 .values button strong{margin-left:auto}
 #common i{width:16px;height:16px;border-radius:4px}
 #explanation{margin-top:14px}
-.palette,details{border-top:1px solid var(--line);padding:24px 0}
+.palette,section#analysis{border-top:1px solid var(--line);padding:24px 0}
 #swatches{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:12px}
 .swatch{display:block;text-align:left;min-width:0;border:0;background:transparent;padding:0}
 .swatch i{display:block;height:104px;border-radius:12px;box-shadow:inset 0 0 0 1px #1719210d}
@@ -57,8 +57,8 @@ article{display:flex;flex-direction:column;background:white;box-shadow:0 0 0 1px
 #tip{margin-top:14px}
 #demo,a{color:var(--blue);font-size:13px;white-space:nowrap}
 summary{font-weight:600;cursor:pointer}
-details{margin-bottom:44px}
-details p{font-size:15px;max-width:82ch;margin:16px 0}
+section#analysis{margin-bottom:44px}
+section#analysis p{font-size:15px;max-width:82ch;margin:16px 0}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .charts>div{min-width:0}
 .charts canvas{height:auto;background:white;border-radius:12px;margin-top:10px}
@@ -77,3 +77,29 @@ pre{overflow:auto;padding:16px;background:#222631;color:white;border-radius:10px
   .swatch span,.swatch small{font-size:12px}.info{font-size:12px}
 }
 @media(max-width:380px){#export svg{display:none}.switch button{padding:0 6px}h2{font-size:17px}}
+
+.toolbar,[role=tablist],.key{display:flex;align-items:center;gap:18px}
+.toolbar{margin:16px 0 22px;border-bottom:1px solid var(--line);justify-content:space-between}
+[role=tab]{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:0 4px;height:46px}
+[role=tab][aria-selected=true]{border-color:var(--blue);color:var(--blue)}
+#marginOption,#caption{font-size:13px;color:var(--muted)}
+#caption{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:48%}
+#bounds{position:absolute;outline:1px dashed #666;box-shadow:0 0 0 100vmax #1a254035;pointer-events:none}
+#frame{overflow:hidden}
+#stage{background:#eaeaf0}
+#photo{background:repeating-conic-gradient(#edeef3 0 25%,#e6e7ed 0 50%) 0 0/22px 22px}
+.workspace{margin-top:0}
+section#analysis{border:0;padding-top:0}
+.charts>div{border-radius:14px;background:white;border:1px solid var(--line);padding:16px}
+.charts h3{font-size:16px;margin:0}
+.charts canvas{margin:12px 0;background:#f6f7fa}
+#originalThumb,#heatmap{object-fit:contain;height:clamp(200px,23vw,300px)}
+.key{gap:9px;justify-content:center}
+.key i{width:130px;height:8px;background:linear-gradient(90deg,#141855,#6327a8,#b44cd2,#ff8662,#fff013);border-radius:6px}
+@media(max-width:520px){
+ .toolbar{gap:6px;flex-wrap:wrap}
+ [role=tablist]{gap:10px}
+ #marginOption{font-size:12px;gap:2px;min-height:36px}
+ [role=tab] svg{display:none}
+ #frame{max-width:100%}
+}

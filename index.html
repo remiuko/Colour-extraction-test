@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Focal — Colour extractor</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -14,12 +14,20 @@
   <button class="primary" id="upload"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Upload image</button>
 </div></header>
 <main class="wrap">
+  <div class="toolbar">
+    <div role="tablist" aria-label="Colour tools">
+      <button role="tab" id="paletteTab" aria-controls="dashboard" aria-selected="true">Palette</button>
+      <button role="tab" id="analysisTab" aria-controls="analysis" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M9 15v-4m5 4V5m5 10V8"/></svg>Analysis</button>
+    </div>
+    <label id="marginOption" hidden><input type="checkbox" id="trim" checked>Exclude page margins</label>
+  </div>
+  <div id="dashboard" role="tabpanel" aria-labelledby="paletteTab">
   <div class="workspace">
     <section>
       <div class="row"><h2>Source image</h2>
         <div class="switch"><button aria-pressed="true" id="original">Original</button><button aria-pressed="false" id="heat">Heatmap</button></div>
       </div>
-      <div id="stage"><div id="frame"><canvas id="photo"></canvas><canvas id="overlay" hidden></canvas><div id="pin" aria-hidden="true"></div></div></div>
+      <div id="stage"><div id="frame"><canvas id="photo"></canvas><canvas id="overlay" hidden></canvas><div id="bounds" hidden></div><div id="pin" aria-hidden="true"></div></div></div>
       <div class="info"><span id="source"></span><button id="demo" hidden>Use example</button><label><input id="marker" type="checkbox" checked>Show marker</label></div>
       <p id="help">Drop or paste an image anywhere to try your own.</p>
     </section>
@@ -43,14 +51,24 @@
     </div>
     <div id="swatches"></div><p id="tip"></p>
   </section>
-  <details id="analysis"><summary>How the colours were chosen</summary>
+  </div>
+  <section id="analysis" role="tabpanel" aria-labelledby="analysisTab" hidden>
+    <div class="row"><h2>Image analysis</h2><span id="caption"></span></div>
+    <div class="charts">
+      <div><h3>Original image</h3><canvas id="originalThumb" aria-label="Original image"></canvas></div>
+      <div><h3>Saliency heatmap</h3><canvas id="heatmap" aria-label="Heatmap of standout colours"></canvas><small class="key">Low <i></i> High</small></div>
+      <div><h3>RGB distribution</h3><canvas id="rgbPlot" width="840" height="400" aria-label="RGB colour groups"></canvas><small>Larger dots cover more of the image. The ring marks the focal colour.</small></div>
+      <div><h3>Weighted luminance</h3><canvas id="weighted" width="840" height="400" aria-label="Luminance weighted by saliency"></canvas><small>Each pixel contributes according to its heatmap strength.</small></div>
+      <div><h3>Colour distribution</h3><canvas id="plot" width="600" height="210" aria-label="OKLab distribution"></canvas><small>Green to red horizontally, blue to yellow vertically.</small></div>
+      <div><h3>Lightness</h3><canvas id="hist" width="600" height="210" aria-label="Lightness histogram"></canvas><small>Visible pixel count, from dark to light.</small></div>
+    </div>
+    <h3>How the colours were chosen</h3>
     <p>Focal groups similar colours in OKLab. A distinct patch scores higher when it contrasts with its neighbours and the whole image. Vivid colours get extra weight. Isolated pixels and large uniform areas get less. The marker shows a sample from the winning group.</p>
-    <p>Coverage estimates the proportion of visible pixels in each colour group. The palette keeps distinct groups, so its percentages may total less than 100%. On the heatmap, yellow shows the strongest candidates and dark blue shows the weakest.</p>
-    <div class="charts"><div>Colour distribution <small>Green to red · blue to yellow</small><canvas id="plot" width="600" height="210"></canvas></div><div>Lightness <small>Dark to light</small><canvas id="hist" width="600" height="210"></canvas></div></div>
+    <p>Coverage estimates the proportion of visible pixels in each colour group inside the selected area. The palette keeps distinct groups, so its percentages may total less than 100%. On the heatmap, yellow shows the strongest candidates and dark blue shows the weakest.</p>
     <h3>Use in JavaScript</h3><p>Save <a href="./focal_palette.js" download>focal_palette.js</a> beside your module and pass in a loaded image.</p>
     <pre><code id="code"></code></pre><button id="copyCode">Copy code</button>
-  </details>
+  </section>
 </main>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body></html>

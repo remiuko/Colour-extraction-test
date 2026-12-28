@@ -15,3 +15,22 @@ assert.deepEqual(run(()=>grey),['#BEBEBE']);
 assert.deepEqual(run(x=>x<90?[255,0,0,0]:grey),['#BEBEBE']);
 assert.throws(()=>run(()=>[0,0,0,0]),/visible/);
 assert.deepEqual(run(x=>x<50?[128,130,134]:[129,131,135]).length,1);
+
+// A caption in the top margin and a white light inside the art are distinct.
+for(const tone of [0,255]){
+  const page=new Uint8ClampedArray(40000);
+  for(let y=0;y<100;y++)for(let x=0;x<100;x++){
+    const r=Math.hypot(x-50,y-50);
+    const frame=x<10||x>=90||y<10||y>=90;
+    const rgb=frame?[tone,tone,tone]:r<8?[255,255,255]:r<10?[253,148,21]:[30,80,144];
+    page.set([...rgb,255],4*(100*y+x));
+  }
+  page.fill(255-tone,4*565,4*575);
+  const art=analyse(page,100,100);
+  assert.deepEqual(art.rect,{left:10,top:10,width:80,height:80});
+  assert.equal(art.palette[0].hex,'#FD9415');
+  assert.equal(art.heat[0],0);
+  assert.equal(art.hist.reduce((a,b)=>a+b),6400);
+  assert.ok(art.weighted[31]>0);
+  assert.equal(analyse(page,100,100,{ignoreMargins:false}).rect.width,100);
+}
